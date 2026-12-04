@@ -1,4 +1,4 @@
-"""매출: TX-09 인식(출하 확정 안에서 호출) · E-07 매출 조회·취소 · E-08 세금계산서 (FS-019c·019d).
+"""매출: TX-09 인식(출하 확정 안에서 호출) · E-07 매출 조회·취소 · E-36 세금계산서 (FS-019c·019d).
 
 세액 정책은 이 파일 한 곳에서만 계산한다(호출부에서 재계산 금지):
 - 품목 과세구분 TAXABLE 10%, ZERO·EXEMPT 0% (E-G01: 세율은 코드 상수).
@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import text
 
 from fs.common.scope import read_scope
-from fs.erp import posting
+from fs.erp import posting, tax
 from fs.erp.sales import _S, MODULE, _action, _locked, _rows, _s
 from fs.erp.service import _read, invalid, not_found
 
@@ -89,7 +89,9 @@ SELECT r.id, r.shipment_id, r.partner_id, r.supply_amount, r.tax_amount, r.total
            AND a.receivable_id=rv.id), 0) applied_amount,
        t.id tax_invoice_id, t.status tax_invoice_status,
        CASE WHEN r.cancelled_at IS NOT NULL THEN 'ALREADY_CANCELLED'
-            WHEN t.status='issued' THEN 'INVOICE_ISSUED'
+            -- 발급한 뒤에는 전송 단계가 어디든 발급한 것이다(1g). 'issued'만 보면
+            -- 전송완료 매출이 취소 가능해진다.
+            WHEN t.status NOT IN ('pending', 'cancelled') THEN 'INVOICE_ISSUED'
             WHEN EXISTS (SELECT 1 FROM erp.receipt_apply a
               WHERE a.workspace_id=rv.workspace_id AND a.generation_id=rv.generation_id
                 AND a.receivable_id=rv.id) THEN 'RECEIPT_APPLIED'
@@ -192,32 +194,7 @@ def cancel_sale(context, record_id: int, reason: str, key: str):
     return _action(context, "erp.sales_record.cancel", key, body, run)
 
 
-# ---- E-08 세금계산서 ----
-INVOICE_SQL = """
-SELECT t.id, t.sales_record_id, t.partner_id, t.currency, t.status, t.approval_no,
-       t.issued_on, t.created_at, r.supply_amount, r.tax_amount, r.total_amount,
-       r.recognized_at, sh.shipment_no
-FROM erp.tax_invoice t
-JOIN erp.sales_record r ON r.workspace_id=t.workspace_id AND r.generation_id=t.generation_id
- AND r.id=t.sales_record_id
-JOIN erp.shipment sh ON sh.workspace_id=r.workspace_id AND sh.generation_id=r.generation_id
- AND sh.id=r.shipment_id
-WHERE t.workspace_id=:w AND t.generation_id=:g"""
-
-
-def _invoices(connection, scoped, where: str = "", **params: Any):
-    return _rows(
-        connection,
-        INVOICE_SQL + where + " ORDER BY t.created_at DESC, t.id DESC",
-        {**_s(scoped), **params},
-    )
-
-
-def list_invoices(context) -> list[dict[str, Any]]:
-    with _read() as connection:
-        return _invoices(connection, read_scope(connection, context, MODULE))
-
-
+# ---- E-36 세금계산서(매출). 목록·상세 질의는 tax.py 한 벌이다 ----
 def _issuable(sale) -> None:
     if sale.cancelled_at is not None:
         raise _locked(
@@ -247,7 +224,7 @@ def create_invoice(context, record_id: int, key: str):
             {**_s(scoped), "id": record_id},
         ).scalar_one()
         return (
-            _invoices(connection, scoped, " AND t.id=:id", id=invoice_id)[0],
+            tax.sales_invoice(connection, scoped, invoice_id),
             "tax_invoice",
             invoice_id,
         )
@@ -286,7 +263,7 @@ def issue_invoice(context, invoice_id: int, values: dict[str, Any], key: str):
             {**_s(scoped), **values, "id": invoice_id},
         )
         return (
-            _invoices(connection, scoped, " AND t.id=:id", id=invoice_id)[0],
+            tax.sales_invoice(connection, scoped, invoice_id),
             "tax_invoice",
             invoice_id,
         )

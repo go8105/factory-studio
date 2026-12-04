@@ -608,3 +608,19 @@ class OpeningBalanceUpdate(ApiModel):
 
 class CarryForwardIn(ApiModel):
     fiscal_year: Year = Field(alias="fiscalYear")
+
+
+# ---- DSN-11 1g 세무: E-36 매입 세금계산서 · E-37 부가세 신고 ----
+VatPeriod = Annotated[str, Field(pattern=r"^[0-9]{4}-Q[1-4]$")]
+
+
+class PurchaseTaxInvoiceCreate(ApiModel):
+    purchase_invoice_id: int = Field(alias="purchaseInvoiceId", gt=0)
+    approval_no: str = Field(alias="approvalNo", min_length=1, max_length=60)
+    issued_on: date = Field(alias="issuedOn")
+    supply_amount: Money = Field(alias="supplyAmount")
+    tax_amount: Money = Field(alias="taxAmount")
+
+
+class VatCollectIn(ApiModel):
+    vat_period: VatPeriod = Field(alias="vatPeriod")

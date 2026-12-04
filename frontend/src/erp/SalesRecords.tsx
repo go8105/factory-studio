@@ -37,7 +37,7 @@ export type Sale = {
   dueDate: string | null;
   appliedAmount: string;
   taxInvoiceId: number | null;
-  taxInvoiceStatus: "pending" | "issued" | null;
+  taxInvoiceStatus: string | null;
   cancelBlockedReason:
     "ALREADY_CANCELLED" | "INVOICE_ISSUED" | "RECEIPT_APPLIED" | null;
 };
@@ -49,7 +49,15 @@ const BLOCKED = {
   RECEIPT_APPLIED:
     "수금 소명이 있어 취소할 수 없습니다. 소명을 먼저 취소하세요.",
 };
-export const INVOICE = { pending: "발급대기", issued: "발급완료" };
+// E-36 진행 단계(DSN-11 F61). 전송은 흉내지만 단계는 실제와 같게 둔다.
+export const INVOICE: Record<string, string> = {
+  pending: "발급대기",
+  issued: "발급완료",
+  transmitting: "전송 중",
+  transmitted: "전송완료",
+  failed: "전송실패",
+  cancelled: "취소",
+};
 
 export function SalesRecords() {
   const { data, error, reload } = useLists<[Sale[], Partner[]]>([

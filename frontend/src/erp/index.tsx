@@ -17,6 +17,7 @@ import { Books } from "./Books";
 import { TrialBalance } from "./TrialBalance";
 import { Statements } from "./Statements";
 import { Closing } from "./Closing";
+import { VatReturns } from "./VatReturns";
 import { Quotations } from "./Quotations";
 import { SalesPlans } from "./SalesPlans";
 import { SalesOrders } from "./SalesOrders";
@@ -69,6 +70,7 @@ export default function ErpRoutes() {
         <Route path="trial-balance" element={<TrialBalance />} />
         <Route path="statements" element={<Statements />} />
         <Route path="closing" element={<Closing />} />
+        <Route path="vat-returns" element={<VatReturns />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

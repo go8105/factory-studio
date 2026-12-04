@@ -23,6 +23,7 @@ from fs.erp import (
     schema,
     service,
     shipping,
+    tax,
 )
 
 router = APIRouter()
@@ -749,7 +750,7 @@ def post_sales_record_cancel(
 
 @router.get("/tax-invoices")
 def list_tax_invoices(context: Auth):
-    return {"data": revenue.list_invoices(context)}
+    return {"data": tax.list_sales_invoices(context)}
 
 
 @router.post("/tax-invoices", status_code=201)
@@ -1470,3 +1471,103 @@ def post_carry_forward(
 ):
     key = mutation(context, x_csrf_token, idempotency_key)
     return {"data": closing.carry_forward(context, payload.fiscal_year, key)}
+
+
+# ---- DSN-11 1g 세무: E-36 세금계산서 진행 · E-37 부가세 신고 집계 ----
+@router.post("/tax-invoices/{invoice_id}/transmit")
+def post_tax_transmit(
+    invoice_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.transmit(context, invoice_id, key)}
+
+
+@router.post("/tax-invoices/{invoice_id}/poll")
+def post_tax_poll(
+    invoice_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.poll(context, invoice_id, key)}
+
+
+@router.post("/tax-invoices/{invoice_id}/cancel")
+def post_tax_cancel(
+    invoice_id: int,
+    payload: schema.CancelIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.cancel_sales(context, invoice_id, payload.reason, key)}
+
+
+@router.get("/purchase-tax-invoices")
+def list_purchase_tax_invoices(context: Auth):
+    return {"data": tax.list_purchases(context)}
+
+
+@router.post("/purchase-tax-invoices", status_code=201)
+def post_purchase_tax_invoice(
+    payload: schema.PurchaseTaxInvoiceCreate,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.receive(context, payload.model_dump(), key)}
+
+
+@router.post("/purchase-tax-invoices/{row_id}/verify")
+def post_purchase_tax_verify(
+    row_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.verify(context, row_id, key)}
+
+
+@router.post("/purchase-tax-invoices/{row_id}/cancel")
+def post_purchase_tax_cancel(
+    row_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.cancel_purchase(context, row_id, key)}
+
+
+@router.get("/vat-returns")
+def list_vat_returns(context: Auth):
+    return {"data": tax.list_returns(context)}
+
+
+@router.post("/vat-returns", status_code=201)
+def post_vat_return(
+    payload: schema.VatCollectIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.collect(context, payload.vat_period, key)}
+
+
+@router.post("/vat-returns/{return_id}/confirm")
+def post_vat_confirm(
+    return_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": tax.confirm_return(context, return_id, key)}

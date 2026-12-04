@@ -263,12 +263,6 @@
           "group": "출하·매출"
         },
         {
-          "path": "tax-invoices",
-          "id": "E-08",
-          "label": "세금계산서",
-          "group": "출하·매출"
-        },
-        {
           "path": "receivables",
           "id": "E-09",
           "label": "매출채권 현황",
@@ -411,6 +405,18 @@
           "id": "E-35",
           "label": "월 마감·기초 잔액",
           "group": "회계"
+        },
+        {
+          "path": "tax-invoices",
+          "id": "E-36",
+          "label": "세금계산서 진행",
+          "group": "세무"
+        },
+        {
+          "path": "vat-returns",
+          "id": "E-37",
+          "label": "부가세 신고 집계",
+          "group": "세무"
         }
       ]
     },
