@@ -9,7 +9,7 @@
   - **`tax_invoice` 상태는 여섯이다**(pending·issued·transmitting·transmitted·failed·cancelled). **`='issued'`로 비교하는 코드를 새로 쓰지 말 것** — 1g에서 `cancel_blocked_reason`이 그래서 틀렸다. "발급했는가"는 `NOT IN ('pending','cancelled')`다.
   - **E-37 집계는 시드에 없다.** 사용자가 분기를 골라 누른다. 집계 결과를 시드에 박으면 세금계산서 한 건만 바꿔도 거짓이 된다.
   - 매출 목록 질의는 **`tax.py` 한 벌**이다(`revenue.py`에서 옮겼다). 전송 칼럼을 보려면 거기를 고친다.
-  - `erp1` 되돌리기 블록(`REMOVED_ROWS`)은 1f 때와 같다. **`erp1`이 배포되면 새 revision으로 옮긴다.**
+  - **`erp1` 되돌리기가 1g에서 또 깨졌다(네 번째)** — 옛 `c499_check`가 `pending`·`issued`만 받는다. 접는 UPDATE는 **지금 CHECK도 지켜야** 하므로 전송·취소 시각을 같은 문장에서 비운다. `REMOVED_ROWS`는 1f 때보다 또 길어졌다. **`erp1`이 배포되면 새 revision으로 옮긴다.**
 - **재현**: `TEST_DB=factory_studio_erp1g_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/factory_studio_erp1g_test TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_erp_tax.py -q`, 프런트는 `npm --prefix frontend test -- src/erp/tax.test.tsx`. 브라우저는 `preview_start backend|frontend` 뒤 **새 게스트 공간**으로 /erp/tax-invoices·/erp/vat-returns.
 
 ## 2026-11-23 ERP-1f — 장부·결산 (다음: ERP-1g 세무)

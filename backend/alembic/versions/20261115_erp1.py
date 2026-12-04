@@ -916,6 +916,18 @@ REMOVED_ROWS = [
     f"DELETE FROM erp.account WHERE account_code NOT IN ({OLD_ACCOUNTS})",
     "DELETE FROM erp.item WHERE item_type IN ('merchandise', 'intangible')",
     "DELETE FROM erp.partner WHERE partner_kind = 'BOTH'",
+    # ERP-1g 시드가 전송 단계를 쓴다. 옛 c499_check는 pending·issued만 받으므로
+    # 되돌리기 전에 그 둘로 접는다(네 번째 반복 — 시드에 새 값을 넣으면 여기가 깨진다).
+    (
+        "UPDATE erp.tax_invoice SET "
+        "status = CASE WHEN approval_no IS NOT NULL AND issued_on IS NOT NULL "
+        "THEN 'issued' ELSE 'pending' END, "
+        "approval_no = CASE WHEN issued_on IS NOT NULL THEN approval_no END, "
+        "issued_on = CASE WHEN approval_no IS NOT NULL THEN issued_on END, "
+        # 지금 CHECK는 'issued'에 전송·취소 시각이 없기를 요구한다. 같은 문장에서 비운다.
+        "transmitted_at = NULL, transmit_message = NULL, cancelled_at = NULL "
+        "WHERE status NOT IN ('pending', 'issued')"
+    ),
 ]
 
 

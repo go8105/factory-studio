@@ -27,6 +27,11 @@ Q6은 "국세청 전송을 흉내"라고만 정했다. 난수로 성공·실패�
 
 같이 고친 것: 공통 `today()`가 **UTC 날짜**를 쓰고 있었다(KST 00~09시에 어제가 된다). 보는 사람의 날짜로 바꿨다 — 1f의 기간 고르개와 1g의 발급일 기본값이 함께 쓴다.
 
+## `erp1` 되돌리기가 네 번째로 깨졌다
+전체 CI에서 `test_gw_projects`의 마이그레이션 왕복이 실패했다. **병렬 불안정이 아니라 직렬에서도 재현**됐고 내 것이었다 — 1g 시드가 `tax_invoice`에 `transmitted`·`failed`를 넣는데 `erp1`의 옛 `c499_check`는 `pending`·`issued`만 받는다.
+
+되돌리기 전에 그 둘로 접도록 고쳤다. 접는 UPDATE가 **지금 CHECK도 지켜야** 해서(새 CHECK는 `issued`에 전송·취소 시각이 없기를 요구한다) 같은 문장에서 `transmitted_at`·`transmit_message`·`cancelled_at`도 비운다.
+
 ## 검증
 - 백엔드 `test_erp_tax.py` **10 passed**(시드 3단계·전송 실패→번호 입력→완료·단계 밖 호출 거부·취소분 집계 제외·일치/불일치·전표당 1건·확정 전표만·합계와 명세 일치·재집계 새 버전·빈 분기는 0). `test_erp_revenue.py` 8, 공간 격리 CASES에 전송·조회 2건 추가.
 - 프런트 `tax.test.tsx` **6 passed**, 전체 **900 / 107파일**. 타입·lint·포맷 0.
