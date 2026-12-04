@@ -1,3 +1,17 @@
+## 2026-12-04 ERP-1g — 세무(세금계산서 진행·부가세 집계) (다음: ERP-1h 채권·채무·자금)
+
+- **브랜치**: `erp-1g` (main `fb8bce4` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `erp.purchase_tax_invoice`·`erp.vat_return`·`erp.vat_return_line`과 `erp.tax_invoice`의 전송 칼럼을 처음 쓴다.
+- **끝난 것**: E-36 세금계산서 진행(매출·매입) · E-37 부가세 신고 집계(ERP 32 → **33화면**, **E-08은 E-36으로 흡수**해 경로 `/erp/tax-invoices`를 그대로 썼다). 백엔드 `fs/erp/tax.py`, 시드 +2행(템플릿 **16,328행**), 도움말 e-36·e-37 신설·e-08 폐지. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **ERP-1h 채권·채무·자금**(DSN-11 E-38 채권·채무 조정·연령 분석 / E-39 계좌·입출금 / E-40 법인카드 / E-41 자금 계획). 그다음 1i 원가·예산·자산이면 ERP가 끝난다.
+- **주의**:
+  - **흉내는 난수가 아니다.** 전송 결과(사업자등록번호 유무)와 조회 결과(전표와 금액 차이)는 **가진 데이터에서** 나온다. 다른 흉내를 더할 때도 같은 규칙을 쓴다 — 난수를 넣으면 화면이 가르치는 것이 사라지고 시드 결정성도 깨진다.
+  - **시드의 C-002는 사업자등록번호가 없다.** 일부러다(E-36 전송 실패 시연). 다른 화면에서 그 칸이 비는 것은 정상이다.
+  - **`tax_invoice` 상태는 여섯이다**(pending·issued·transmitting·transmitted·failed·cancelled). **`='issued'`로 비교하는 코드를 새로 쓰지 말 것** — 1g에서 `cancel_blocked_reason`이 그래서 틀렸다. "발급했는가"는 `NOT IN ('pending','cancelled')`다.
+  - **E-37 집계는 시드에 없다.** 사용자가 분기를 골라 누른다. 집계 결과를 시드에 박으면 세금계산서 한 건만 바꿔도 거짓이 된다.
+  - 매출 목록 질의는 **`tax.py` 한 벌**이다(`revenue.py`에서 옮겼다). 전송 칼럼을 보려면 거기를 고친다.
+  - `erp1` 되돌리기 블록(`REMOVED_ROWS`)은 1f 때와 같다. **`erp1`이 배포되면 새 revision으로 옮긴다.**
+- **재현**: `TEST_DB=factory_studio_erp1g_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/factory_studio_erp1g_test TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_erp_tax.py -q`, 프런트는 `npm --prefix frontend test -- src/erp/tax.test.tsx`. 브라우저는 `preview_start backend|frontend` 뒤 **새 게스트 공간**으로 /erp/tax-invoices·/erp/vat-returns.
+
 ## 2026-11-23 ERP-1f — 장부·결산 (다음: ERP-1g 세무)
 
 - **브랜치**: `erp-1f` (main `b72a655` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a에서 만든 `erp.fiscal_period`·`erp.opening_balance`를 처음 쓴다.
