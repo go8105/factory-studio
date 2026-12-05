@@ -88,6 +88,13 @@ CASES = [
         "erp.purchase_invoice",
         None,
     ),
+    ("POST", "/api/v1/erp/tax-invoices/{id}/transmit", "erp.tax_invoice", None),
+    (
+        "POST",
+        "/api/v1/erp/purchase-tax-invoices/{id}/verify",
+        "erp.purchase_tax_invoice",
+        None,
+    ),
     (
         # E-14 분개 미리보기는 폐지했다. 이제 그 자리는 실제 전표 조회다(ERP-1e).
         "GET",

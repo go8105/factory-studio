@@ -66,11 +66,11 @@ export function ModuleOff() {
 }
 
 // 조회 화면의 기간 고르개. 현황(E-21·E-25)과 장부(E-32~E-34)가 같은 것을 쓴다.
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => new Date().toLocaleDateString("sv-SE");
 export const monthsAgo = (n: number) => {
   const d = new Date();
   d.setMonth(d.getMonth() - n);
-  return d.toISOString().slice(0, 10);
+  return d.toLocaleDateString("sv-SE");
 };
 export const monthStart = () => today().slice(0, 7) + "-01";
 

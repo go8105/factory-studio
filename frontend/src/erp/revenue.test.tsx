@@ -1,4 +1,4 @@
-// FS-019d E-07 매출 · E-08 세금계산서. 검증 항목별로 테스트를 나눈다.
+// FS-019d E-07 매출 · E-36 세금계산서. 검증 항목별로 테스트를 나눈다.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { mount } from "./test-support";
@@ -90,14 +90,12 @@ it("취소된 매출은 사유와 함께 표시한다", async () => {
   expect(await screen.findByText("취소 · 반품")).toBeVisible();
 });
 
-it("세금계산서 화면은 전자세금계산서 연동 제외를 명시한다", async () => {
+it("세금계산서 화면은 국세청에 보내지 않는다고 명시한다", async () => {
   mount("/erp/tax-invoices", {
     [`GET ${E}/tax-invoices`]: list([]),
     [`GET ${E}/sales-records`]: list([]),
   });
-  expect(
-    await screen.findByText(/전자세금계산서 연동이 필요하며 1차 범위에서/),
-  ).toBeVisible();
+  expect(await screen.findByText(/국세청에 보내지 않습니다/)).toBeVisible();
 });
 
 it("0원·취소·계산서 있는 매출은 발급 대상에서 뺀다", async () => {

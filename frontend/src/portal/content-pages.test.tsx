@@ -48,7 +48,7 @@ it("화면 ID마다 도움말 파일이 있다", () => {
     count("spc/s-"),
     count("cmms/c-"),
     count("gw/g-"),
-  ]).toEqual([8, 19, 32, 23, 13, 18, 13, 11, 10, 15]);
+  ]).toEqual([8, 19, 33, 23, 13, 18, 13, 11, 10, 15]);
 });
 it("BEMS는 구현했으므로 설명 카드가 없다(SCM만)", () => {
   expect(Object.keys(cards)).toEqual([]);
@@ -127,7 +127,7 @@ it("P-05 화면 문서는 트리·목차·이 화면 열기·이전/다음을 �
   const pager = screen.getByRole("navigation", { name: "이전·다음 문서" });
   expect(within(pager).getByRole("link", { name: /이전/ })).toHaveAttribute(
     "href",
-    "/help/erp/e-08",
+    "/help/erp/e-07",
   );
 });
 it("P-05 포털 문서에는 이 화면 열기가 없다", async () => {

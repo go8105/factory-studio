@@ -25,6 +25,7 @@ from seed.common import (
     round_half_up,
 )
 from fs.common.modules import BUSINESS_SCHEMAS, MODULE_KEYS
+from fs.erp.tax import NO_BUSINESS_NO
 from seed.hr import seed_hr
 from seed.gw import seed_gw
 
@@ -1110,7 +1111,9 @@ def _erp(writer: SeedWriter, context: dict[str, Any]) -> None:
                 "partner_kind": "CUSTOMER",
                 "is_active": True,
                 "payment_term_days": 60,
-                "business_no": "101-81-00002",
+                # DSN-11 Q6: 이 거래처만 사업자등록번호가 없다. E-36 전송이 실제로
+                # 실패하고(국세청이 받지 않는다) E-15에서 채운 뒤 재전송하는 길을 보여 준다.
+                "business_no": None,
                 "representative": "나대표",
                 "partner_group": "영남",
                 "credit_limit": Decimal("20000000"),
@@ -1715,9 +1718,10 @@ def _erp(writer: SeedWriter, context: dict[str, Any]) -> None:
                 "sales_record_id": sales_records[shipments["SH-0001"]],
                 "partner_id": partners["C-001"],
                 "currency": "KRW",
-                "status": "issued",
+                "status": "transmitted",
                 "approval_no": "SYNTH-TI-0001",
                 "issued_on": calendar_date(seed_date, -44),
+                "transmitted_at": at(seed_date, -44, 11),
             },
             {
                 "sales_record_id": sales_records[shipments["SH-0002"]],
@@ -1731,9 +1735,11 @@ def _erp(writer: SeedWriter, context: dict[str, Any]) -> None:
                 "sales_record_id": sales_records[shipments["SH-0003"]],
                 "partner_id": partners["C-002"],
                 "currency": "KRW",
-                "status": "issued",
+                # 거래처(C-002)에 사업자등록번호가 없어 전송이 실패한 상태다.
+                "status": "failed",
                 "approval_no": "SYNTH-TI-0003",
                 "issued_on": calendar_date(seed_date, -34),
+                "transmit_message": NO_BUSINESS_NO,
             },
         ],
     )
@@ -1812,6 +1818,27 @@ def _purchases(
             for index, (day, _, status, due) in enumerate(invoice_spec, 1)
         ],
         "invoice_no",
+    )
+    writer.add(
+        "erp.purchase_tax_invoice",
+        [
+            {
+                "purchase_invoice_id": invoices[f"PI-{index:04d}"],
+                "partner_id": partners["V-001"],
+                "approval_no": f"SYNTH-PTI-{index:04d}",
+                "issued_on": calendar_date(seed_date, invoice_spec[index - 1][0]),
+                "currency": "KRW",
+                "supply_amount": totals[index - 1][0],
+                # PI-0002는 공급자가 적어 보낸 세액이 전표와 1,000원 다르다.
+                # 조회하면 '불일치'가 되고, 부가세 신고에는 그대로 들어간다(숨기지 않는다).
+                "tax_amount": totals[index - 1][1] - (1000 if index == 2 else 0),
+                "total_amount": totals[index - 1][0]
+                + totals[index - 1][1]
+                - (1000 if index == 2 else 0),
+                "status": "received",
+            }
+            for index in (1, 2)
+        ],
     )
     writer.add(
         "erp.purchase_invoice_line",
