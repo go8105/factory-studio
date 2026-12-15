@@ -294,7 +294,7 @@ export default function App() {
                 <div className="building-body"><Stripes count={13} /></div>
                 <div className="building-base" />
               </div>
-              <span className="visual-note note-one">01 · TWIST</span>
+              <span className="visual-note note-one">01 · TURN</span>
               <span className="visual-note note-two">02 · GRIND</span>
               <span className="visual-note note-three">03 · USE</span>
             </div>
