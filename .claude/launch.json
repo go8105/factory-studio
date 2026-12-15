@@ -31,6 +31,21 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "card",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "card",
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "4174",
+        "--strictPort"
+      ],
+      "port": 4174
     }
   ]
 }

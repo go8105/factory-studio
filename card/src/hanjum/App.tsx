@@ -181,7 +181,7 @@ function App() {
     <main>
       <header className="topbar">
         <a className="brand-lockup" href="/" aria-label="HYUDO 홈"><Monogram /><span>HYUDO</span></a>
-        <a className="maker-link" href="/">만든 사람</a>
+        <a className="maker-link" href="/maker/">만든 사람</a>
       </header>
 
       <section className="hero shell">
@@ -313,7 +313,7 @@ function App() {
           <span className="eyebrow gold">STAY INFORMED</span>
           <h2>출시 소식을 가장 먼저<br />받아보세요.</h2>
           <a className="button gold-button" href="mailto:go8105@gmail.com?subject=%ED%95%9C%EC%A4%8C%20%EC%B6%9C%EC%8B%9C%20%EC%86%8C%EC%8B%9D">메일로 소식 받기</a>
-          <p><a href="/">만든 사람 · www.hyudo.kr</a></p>
+          <p><a href="/maker/">만든 사람 · www.hyudo.kr/maker</a></p>
         </div>
       </section>
 

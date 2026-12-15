@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "www.hyudo.kr 명함 소개 페이지(HYUDO-03). Figma Make 시안에서 옮겼다. EIP 프런트와 분리된 정적 페이지.",
+  "description": "www.hyudo.kr 정적 페이지: 휴도 랜딩(/, HYUDO-05)·명함(/maker/, HYUDO-03)·한줌(/hanjum/). EIP 프런트와 분리.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

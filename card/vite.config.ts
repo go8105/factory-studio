@@ -2,8 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// Two static pages: / (business card) and /hanjum/ (product page).
+// Three static pages: / (HYUDO studio landing), /maker/ (business card), /hanjum/ (product page).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  build: { rollupOptions: { input: { main: "index.html", hanjum: "hanjum/index.html" } } },
+  build: { rollupOptions: { input: { main: "index.html", maker: "maker/index.html", hanjum: "hanjum/index.html" } } },
 });
