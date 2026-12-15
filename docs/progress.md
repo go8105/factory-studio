@@ -1,3 +1,40 @@
+# 2026-12-15 HYUDO-05 — www.hyudo.kr 휴도 랜딩 페이지
+
+Claude Code. 브랜치 `hyudo-05-landing`(main `133c6d9` 기준). `card/`만 변경, EIP·DB 변경 없음.
+
+## 한 것
+- 사용자 Figma Make 시안(`code.zip`, Next.js + Payload CMS)에서 화면만 옮겼다: `card/src/home/App.tsx`·`index.css`, 진입 `card/index.html`.
+- 기존 명함 페이지는 `card/maker/index.html`(`/maker/`)로 옮겼다. Vite 입력 3개(/, /maker/, /hanjum/). 한줌 페이지 "만든 사람" → `/maker/`.
+- 바꾼 것: Payload 서버 액션 → 메일 앱으로 보내기(`shortcut:` 주석), `hello@hyudo.kr`(MX 없음) → 기존 공개 주소, 데모 보기 → eip.hyudo.kr, 한줌 카드에 제품 페이지 링크, `/0km` 후기 링크 제거(페이지 없음), 빈 사업자 정보 줄 제거, `div role=heading` → h1~h3, 모바일에서 줄바꿈이 숨겨질 때 단어가 붙던 문제 보정.
+- `.claude/launch.json`에 `card` 미리보기(4174) 추가. 운영 Nginx 문서의 www 경로 설명 갱신.
+
+## 검증
+- `npm --prefix card run build`(tsc + vite) 통과. 미리보기에서 1440·375 화면, 콘솔 오류 0, 폼 제출 시 안내 문구, `/maker/`·`/hanjum/` 링크 확인.
+
+## 하지 않은 것
+- 운영 배포·커밋. 실제 메일 앱 열림은 브라우저 환경에서 확인하지 못함. Safari·실기기 미확인.
+- 시안 문구(EST. 2024, 『0km』 출간, Hoya Trace 링크)는 사용자 시안 그대로 두고 사실 확인하지 않음.
+
+# 2026-12-05 STRATEGY-01 — 휴도 사업 구조·EIP 방향 분석
+
+Claude Code. 문서만(`docs/plan/휴도_사업구조_전략_STRATEGY-01.md`). 제품 코드·DB 변경 없음.
+
+## 한 것
+- 공개 사이트 3곳 직접 확인: `www.hyudo.kr`(개인 명함), `/hanjum/`(랜딩, CTA 전부 mailto), `eip.hyudo.kr`(포트폴리오 게스트 체험). `www.eip.hyudo.kr`은 열리지 않음(원인 미확인).
+- 사업 구조(휴도=제품 스튜디오), 제품 출시 표준 단계 G0~G7, 한줌 마케팅·홍보·영업, EIP 개발 방향(실운영 모드·우선순위 재배치·업종 템플릿·리드 수집), 리스크, 질문 Q1~Q6, 권장 순서 H-01~05.
+
+## 결정
+- **D86(2026-12-05):** Q1 → EIP 1순위 목적을 휴도 실운영으로 전환. 게스트 체험은 유지.
+- Q4 → 외주 사출. EIP 개발은 보류하고 전체 구조 설계 때 다시 연다(사용자 지시).
+- 1R 사업계획서·활동보고서·집행내역 대조 → STRATEGY-01 §11(원문은 리포지토리에 넣지 않음).
+- 대표 판단안 §12: 마찰판 고정·버전3 전환, 비누 직접 생산 대신 시판 큐레이션, 확장은 고체 생활용품(식품·알약 제외). **사용자 확정(D87).**
+- 경쟁 조사용 외부 GPT 프롬프트 `docs/plan/한줌_경쟁조사_프롬프트.md` 작성(마찰판 형상 등 출원 전 정보 제외).
+- GPT 경쟁 조사 결과 검토 → STRATEGY-01 §13. KR102704835B1·US12232665B2 청구항을 Google Patents 원문으로 확인, 나머지 수치는 미확인.
+
+## 하지 않은 것
+- 시장 규모·경쟁 제품·가격 조사(웹 조사 안 함), 인증·특허 법적 판단.
+- 다음: Q1~Q6 결정 후 H-01 설계.
+
 # 2026-12-04 ERP-1g — 세무(세금계산서 진행·부가세 집계)
 
 Claude Code. 브랜치 `erp-1g`(main `fb8bce4` 기준). DSN-11 1g, 기능 F61~F63. **마이그레이션 없음** — 1a에서 만든 `purchase_tax_invoice`·`vat_return`·`vat_return_line`과 `tax_invoice`의 전송 칼럼을 처음 쓴다. ERP **32 → 33화면**(E-08 흡수, E-36·E-37 신설).
