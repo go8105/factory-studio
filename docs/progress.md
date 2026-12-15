@@ -19,8 +19,11 @@ Claude Code. 브랜치 `hyudo-05-landing`(main `133c6d9` 기준). `card/`만 변
 ## 검증
 - `npm --prefix card run build`(tsc + vite) 통과. 미리보기에서 1440·375 화면, 콘솔 오류 0, 폼 제출 시 안내 문구, `/maker/`·`/hanjum/` 링크 확인.
 
+## 배포
+- 2026-12-15 `tools/deploy.sh` → 운영 **bd54819**(HANJUM-03 포함). eip·www·/maker/·/hanjum/ 200, DDL 대조 0, 재시작 뒤 5xx 0.
+
 ## 하지 않은 것
-- 운영 배포·커밋. 실제 메일 앱 열림은 브라우저 환경에서 확인하지 못함. Safari·실기기 미확인.
+- (배포 전 기록) 실제 메일 앱 열림은 브라우저 환경에서 확인하지 못함. Safari·실기기 미확인.
 - 시안 문구(EST. 2024, 『0km』 출간, Hoya Trace 링크)는 사용자 시안 그대로 두고 사실 확인하지 않음.
 
 # 2026-12-05 STRATEGY-01 — 휴도 사업 구조·EIP 방향 분석

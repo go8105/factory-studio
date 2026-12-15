@@ -1,3 +1,15 @@
+## 2026-12-15 HYUDO-05·HANJUM-03 — www.hyudo.kr 랜딩·한줌 버전3 (운영 배포 bd54819)
+
+- **브랜치**: main에 병합·push·배포 완료(`bd54819`). **담당**: Claude Code. `card/`와 문서만 변경, EIP·DB 변경 없음.
+- **끝난 것**: www.hyudo.kr `/` = 휴도 스튜디오 랜딩(사용자 Figma Make 시안 이식, `card/src/home/`), `/maker/` = 기존 명함, `/hanjum/` = 버전3(회전형) 기준 한줌. STRATEGY-01(사업 구조·D86·D87·경쟁 조사 검토) 문서 커밋.
+- **다음 할 일**: 사용자 결정 대기 — STRATEGY-01 Q2·Q3·Q5·Q6, 전체 구조 설계(EIP는 그때까지 보류). ERP는 HANDOFF 아래 항목대로 ERP-1h가 다음.
+- **주의**:
+  - **소식 받기 폼은 저장하지 않는다** — 메일 앱으로 보낸다(`shortcut:` 주석). 수집 API(H-01)가 생기면 교체.
+  - **버전3 외형·그라인딩부 형상은 출원 전 비공개.** 한줌 페이지에 외형을 그리지 말 것. 실물 사진은 디자인 출원 뒤.
+  - `hello@hyudo.kr`은 MX가 없다. 시안에 다시 나와도 쓰지 말 것.
+  - 명함(`/maker/`)의 `soap-grinder.jpg`는 옛 사각 렌더다 — 실물 사진 오면 교체.
+- **재현**: `npm --prefix card run build`, 미리보기 `preview_start card`(4174, dist 기준). 배포는 `tools/deploy.sh`(CI 통과 필요). 되돌리기: 운영 폴더 `git checkout --detach 133c6d9` 후 재빌드, DB 백업 `~/fs-backups/20261215-221103-bd54819.dump`.
+
 ## 2026-12-04 ERP-1g — 세무(세금계산서 진행·부가세 집계) (다음: ERP-1h 채권·채무·자금)
 
 - **브랜치**: `erp-1g` (main `fb8bce4` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `erp.purchase_tax_invoice`·`erp.vat_return`·`erp.vat_return_line`과 `erp.tax_invoice`의 전송 칼럼을 처음 쓴다.
