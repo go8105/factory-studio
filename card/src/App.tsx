@@ -116,7 +116,7 @@ export default function App() {
             </div>
             <div className="product-copy">
               <h3>휴대용 비누 그라인더</h3>
-              <p>누르고 비틀어 비누를 가루로 — 여행·캠핑용 휴대 설계</p>
+              <p>돌려서 쓸 만큼 덜어 쓰는 회전형 — 순례길·여행용 휴대 설계</p>
               <div className="badges">
                 <span>시제품 개발 중</span>
                 <span>모두의 창업 1라운드 합격</span>

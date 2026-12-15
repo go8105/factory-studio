@@ -47,10 +47,7 @@
 .hero { min-height: 720px; display: grid; grid-template-columns: 1.12fr .88fr; align-items: center; gap: 88px; padding-block: 88px; }
 .product-stage { position: relative; aspect-ratio: 4 / 3; background: var(--placeholder); display: grid; place-items: center; overflow: hidden; }
 .product-stage::before { content: ''; position: absolute; inset: 22px; border: 1px solid rgba(26,28,30,.08); pointer-events: none; }
-.product-photo { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
 .prototype-badge { position: absolute; z-index: 2; top: 24px; left: 24px; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 11px; letter-spacing: .04em; }
-.stage-caption { position: absolute; right: 24px; bottom: 19px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
-.stage-caption i { width: 12px; height: 1px; background: #c9c9c6; }
 .eyebrow { display: block; font-family: 'Cormorant Garamond', serif; font-size: 13px; font-weight: 600; letter-spacing: .34em; }
 .hero-copy h1 { margin: 34px 0 8px; font-family: 'Noto Serif KR', serif; font-size: clamp(68px, 7vw, 108px); font-weight: 500; line-height: 1; letter-spacing: -.05em; }
 .hanjum-en { margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 17px; letter-spacing: .42em; }
@@ -82,13 +79,11 @@
 .step h3 { margin: 0 0 6px; font-family: 'Noto Serif KR', serif; font-size: 22px; font-weight: 500; }
 
 .inside { display: grid; grid-template-columns: .68fr 1.32fr; align-items: start; }
-.explode-track { height: 260vh; position: relative; }
-.exploded { position: sticky; top: max(24px, calc(50vh - 300px)); background: var(--white); display: grid; grid-template-columns: 1.25fr .75fr; grid-template-rows: auto auto 1fr; column-gap: 40px; padding: 40px; box-shadow: 0 12px 32px rgba(26,28,30,.035); }
-.explode-frame { grid-row: 1 / 4; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #d4d4d2; }
-.explode-progress { height: 1px; background: var(--line); }
-.explode-progress i { display: block; height: 1px; background: var(--indigo); transform-origin: left; }
-.explode-hint { margin: 12px 0 28px; color: var(--muted); font-size: 12px; letter-spacing: .04em; }
 .exploded-labels { display: flex; flex-direction: column; gap: 26px; }
+.parts-panel { background: var(--white); padding: 40px; box-shadow: 0 12px 32px rgba(26,28,30,.035); max-width: 560px; }
+.hero-mark { display: grid; justify-items: center; gap: 12px; color: var(--indigo); }
+.hero-mark .line-icon { width: 120px; height: 120px; }
+.hero-mark p { margin: 0; font-family: 'Noto Serif KR', serif; font-size: 18px; color: var(--muted); }
 .exploded-label { display: flex; gap: 14px; align-items: flex-start; }
 .exploded-label > span { width: 25px; height: 25px; flex: 0 0 25px; border: 1px solid #c7c8c6; border-radius: 50%; display: grid; place-items: center; font-size: 11px; }
 .exploded-label p { margin: -2px 0 0; }
@@ -158,7 +153,6 @@ footer small { justify-self: end; color: var(--muted); font-size: 10px; letter-s
   .hero-copy { order: 1; }
   .product-stage::before { inset: 13px; }
   .prototype-badge { top: 15px; left: 15px; padding: 5px 9px; }
-  .stage-caption { right: 15px; bottom: 11px; }
   .hero-copy h1 { margin-top: 24px; font-size: 70px; }
   .hero-line { margin-top: 36px; font-size: 22px; }
   .hero-actions { align-items: flex-start; flex-direction: column; gap: 20px; }
@@ -174,11 +168,6 @@ footer small { justify-self: end; color: var(--muted); font-size: 10px; letter-s
   .step-visual { height: 240px; }
   .inside { display: block; }
   /* Phone: the art can't share a row with the labels, so stack them. */
-  .explode-track { height: 230vh; }
-  .exploded { top: max(12px, calc(50vh - 270px)); grid-template-columns: 1fr; grid-template-rows: none; padding: 16px 16px 20px; }
-  .explode-frame { grid-row: auto; }
-  .explode-progress { margin-top: 14px; }
-  .explode-hint { margin: 8px 0 14px; font-size: 11px; }
   .exploded-labels { gap: 10px; }
   .exploded-label small { font-size: 12px; }
   .detail-grid { grid-template-columns: 1fr; gap: 45px; }
