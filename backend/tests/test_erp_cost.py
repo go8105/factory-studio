@@ -103,7 +103,7 @@ def test_confirming_supersedes_the_earlier_confirmed_run(erp):
         _call(client, data, "POST", f"/cost-runs/{second['id']}/confirm").status_code
         == 200
     )
-    runs = {r["id"]: r["status"] for r in _get(client, f"/cost-runs?year=2026")}
+    runs = {r["id"]: r["status"] for r in _get(client, "/cost-runs?year=2026")}
     assert runs[first["id"]] == "superseded"
     assert runs[second["id"]] == "confirmed"
 
@@ -124,7 +124,10 @@ def test_a_confirmed_run_cannot_be_deleted_or_confirmed_twice(erp):
     run = _run(client, data)
     _call(client, data, "POST", f"/cost-runs/{run['id']}/confirm")
     again = _call(client, data, "POST", f"/cost-runs/{run['id']}/confirm")
-    assert again.status_code == 409 and again.json()["error"]["details"]["reason"] == "NOT_DRAFT"
+    assert (
+        again.status_code == 409
+        and again.json()["error"]["details"]["reason"] == "NOT_DRAFT"
+    )
     removed = _call(client, data, "DELETE", f"/cost-runs/{run['id']}")
     assert removed.status_code == 409
 

@@ -37,6 +37,7 @@ from fs.wms import interface as wms
 ZERO = Decimal(0)
 WON = Decimal(1)
 UNIT = Decimal("0.0001")
+RATE = Decimal("0.01")
 # 재고 자산이 되는 품목만 센다. 무형·용역은 수불이 없다.
 STOCK_TYPES = ("raw", "semi_finished", "finished", "merchandise")
 MATERIAL_TYPES = ("raw", "semi_finished")
@@ -52,7 +53,17 @@ SELECT r.id, r.cost_month, r.version, r.status, r.labor_cost, r.overhead_cost,
            AND c.cost_run_id=r.id) out_amount,
        (SELECT count(*) FROM erp.cost_allocation a
          WHERE a.workspace_id=r.workspace_id AND a.generation_id=r.generation_id
-           AND a.cost_run_id=r.id) allocation_count
+           AND a.cost_run_id=r.id) allocation_count,
+       -- 배부한 원가 가운데 재고에 담지 못한 몫. MES가 만들었다는 수량과 WMS가 받았다는
+       -- 수량이 다를 때 생긴다. 0이 아니면 화면이 그대로 말한다.
+       (SELECT round(coalesce(sum(a.material_cost + a.labor_cost + a.overhead_cost
+                           - a.unit_cost * coalesce(c.in_qty, 0)), 0), 2)
+          FROM erp.cost_allocation a
+          LEFT JOIN erp.cost_item_result c ON c.workspace_id=a.workspace_id
+           AND c.generation_id=a.generation_id AND c.cost_run_id=a.cost_run_id
+           AND c.item_id=a.item_id
+         WHERE a.workspace_id=r.workspace_id AND a.generation_id=r.generation_id
+           AND a.cost_run_id=r.id) wip_amount
 FROM erp.cost_run r
 WHERE {_S}"""
 RESULT_SQL = """
@@ -130,8 +141,9 @@ WITH priced AS (
 )
 SELECT p.partner_code, p.partner_name, i.item_code, i.name item_name,
        sum(l.shipped_qty) shipped_qty,
-       sum(l.shipped_qty * ol.unit_price) supply_amount,
-       sum(l.shipped_qty * coalesce(pc.unit_cost, 0)) cost_amount,
+       -- 원화는 원 단위다. 단가에 소수가 있어도 금액은 떨어뜨린다.
+       round(sum(l.shipped_qty * ol.unit_price)) supply_amount,
+       round(sum(l.shipped_qty * coalesce(pc.unit_cost, 0))) cost_amount,
        sum(CASE WHEN pc.unit_cost IS NULL THEN l.shipped_qty ELSE 0 END) qty_without_cost
 FROM erp.sales_record r
 JOIN erp.partner p ON p.workspace_id=r.workspace_id AND p.generation_id=r.generation_id
@@ -242,7 +254,8 @@ def _calculate(connection, scoped, month: str) -> dict[str, Any]:
     moves = _moves(connection, scoped, month)
     if moves is None:
         raise _locked(
-            "WMS를 사용하지 않아 수불 수량을 읽을 수 없습니다. 원가는 수량 없이 세지 않습니다.",
+            "WMS를 조회할 수 없습니다. 사용하지 않도록 설정했거나, 이 공간에서 아직 "
+            "열지 않았습니다. 수량을 모르는 채로 원가를 세지 않습니다.",
             "WMS_OFF",
         )
     items = {
@@ -337,8 +350,12 @@ def _calculate(connection, scoped, month: str) -> dict[str, Any]:
                 "unit_cost": _unit(total, quantity),
             }
         )
+        # 재고에 담는 금액은 **창고에 들어온 수량**만큼이다. MES가 만들었다고 한 수량과
+        # WMS가 받았다고 한 수량이 다르면 그 차액은 아직 제품이 되지 못한 몫(재공)이고,
+        # 그것까지 재고에 밀어 넣으면 들어온 수량의 단가가 부풀어 오른다. 차액은 화면이 말한다.
         if item_id in results:
-            results[item_id]["in_amount"] += total
+            unit = allocations[-1]["unit_cost"]
+            results[item_id]["in_amount"] += _money(unit * results[item_id]["in_qty"])
 
     for item_id, item in items.items():
         if item.item_type in PRODUCT_TYPES:
@@ -496,6 +513,6 @@ def profit(context, date_from: date, date_to: date) -> dict[str, Any]:
         "profitTotal": str(sales - cost),
         "marginRate": None
         if sales <= 0
-        else str(((sales - cost) * 100 / sales).quantize(UNIT, ROUND_HALF_UP)),
+        else str(((sales - cost) * 100 / sales).quantize(RATE, ROUND_HALF_UP)),
         "qtyWithoutCost": str(unknown),
     }

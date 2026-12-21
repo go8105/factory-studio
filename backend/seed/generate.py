@@ -21,6 +21,7 @@ from seed.common import (
     codebook,
     decimal,
     month_mondays,
+    month_shift,
     month_text,
     round_half_up,
 )
@@ -2267,6 +2268,34 @@ def _expenses_and_journals(
     scoped = SimpleNamespace(
         workspace_id=writer.workspace_id, generation_id=writer.generation_id
     )
+    # 제조원가(노무비·제조경비)는 원천 문서가 없다 — 급여·경비 배부의 결과라 손으로 쓴다.
+    # 이것이 없으면 원가 계산(E-27)의 배부가 재료비뿐이고 제조원가명세서(E-34)가 빈다.
+    mfg_month = month_shift(seed_date, -1).replace(day=20)
+    for code, pair, amount, label in (
+        ("LABOR_COST", "PAYROLL_PAYABLE", 6_000_000, "생산부 노무비(합성)"),
+        ("MFG_OVERHEAD", "BANK", 1_800_000, "제조경비 배부(합성)"),
+    ):
+        posting.write_entry(
+            writer.connection,
+            scoped,
+            entry_kind="GENERAL",
+            entry_date=mfg_month,
+            lines=[
+                {
+                    "account_id": _id(writer, "erp.account", "account_code", code),
+                    "side": "DEBIT",
+                    "amount": amount,
+                    "department_id": departments["D-PROD"],
+                },
+                {
+                    "account_id": _id(writer, "erp.account", "account_code", pair),
+                    "side": "CREDIT",
+                    "amount": amount,
+                },
+            ],
+            description=label,
+            department_id=departments["D-PROD"],
+        )
     for source in posting.SOURCES:
         rows = writer.connection.execute(
             text(f"SELECT src.id FROM ({source.sql}) src ORDER BY src.id"),
@@ -2515,13 +2544,13 @@ def _assets_and_budget(writer: SeedWriter) -> None:
                 "amount": amount,
                 "currency": "KRW",
             }
+            # 실적이 붙는 계정을 고른다 — 지출결의(복리후생·여비)와 제조원가(노무비·경비).
+            # 전표가 한 건도 없는 계정만 넣으면 예산 화면이 0원 열만 보여 준다.
             for dept, code, amount in (
                 ("D-ADMIN", "WELFARE_EXPENSE", 1_200_000),
                 ("D-ADMIN", "TRAVEL_EXPENSE", 600_000),
-                ("D-ADMIN", "SALARY_EXPENSE", 18_000_000),
-                ("D-SALES", "WELFARE_EXPENSE", 800_000),
-                ("D-SALES", "TRAVEL_EXPENSE", 1_500_000),
-                ("D-PROD", "SALARY_EXPENSE", 24_000_000),
+                ("D-PROD", "LABOR_COST", 6_000_000),
+                ("D-PROD", "MFG_OVERHEAD", 2_000_000),
             )
             for month in range(1, 13)
         ],
