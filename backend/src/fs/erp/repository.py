@@ -53,6 +53,18 @@ TABLES = {
         "opening_balance",
         "fiscal_year,account_id,partner_id,side,amount,currency",
     ),
+    "bank-accounts": (
+        "bank_account",
+        "code,bank_name,alias,masked_no,account_id,is_active",
+    ),
+    "corporate-cards": (
+        "corporate_card",
+        "code,alias,last4,account_id,employee_id,is_active",
+    ),
+    "cash-plan-items": (
+        "cash_plan_item",
+        "expected_on,direction,amount,currency,memo,bank_account_id",
+    ),
 }
 # 코드 유일성을 서비스가 먼저 본다(DB UK보다 친절한 메시지).
 UNIQUE = {
@@ -67,6 +79,8 @@ UNIQUE = {
     "accounts": ["account_code"],
     # 거래처가 없는 기초 잔액이 있어서 NULL까지 같은 값으로 본다(IS NOT DISTINCT FROM).
     "opening-balances": ["fiscal_year", "partner_id", "account_id"],
+    "bank-accounts": ["code"],
+    "corporate-cards": ["code"],
 }
 REFERENCES = {
     "partners": [
@@ -133,6 +147,15 @@ REFERENCES = {
         ("bank_account", "account_id", "계좌"),
         ("corporate_card", "account_id", "법인카드"),
         ("budget_line", "account_id", "예산 명세"),
+    ],
+    "bank-accounts": [
+        ("bank_transaction", "bank_account_id", "계좌 입출금"),
+        ("receipt", "bank_account_id", "수금"),
+        ("payment", "bank_account_id", "지급"),
+        ("cash_plan_item", "bank_account_id", "자금 계획 항목"),
+    ],
+    "corporate-cards": [
+        ("card_transaction", "corporate_card_id", "카드 사용 내역"),
     ],
 }
 

@@ -61,6 +61,9 @@ def detail(context, resource, row_id, parent=None):
 # 같은 공간의 대상을 가리키는지 본다. 다른 공간의 id를 넣으면 DB FK가 아니라 여기서 막힌다.
 LINKS = {
     "employees": [("department_id", "departments")],
+    "bank-accounts": [("account_id", "accounts")],
+    "corporate-cards": [("account_id", "accounts"), ("employee_id", "employees")],
+    "cash-plan-items": [("bank_account_id", "bank-accounts")],
     "group-prices": [("price_group_id", "price-groups"), ("item_id", "items")],
     "partners": [
         ("sale_price_group_id", "price-groups"),
@@ -134,6 +137,8 @@ def validate(connection, scoped, resource, values, current, row_id):
         from fs.erp.closing import check_opening
 
         check_opening(connection, scoped, merged)
+    if resource == "cash-plan-items" and Decimal(merged["amount"]) <= 0:
+        raise invalid("amount", "금액은 0보다 커야 합니다.")
     if resource == "partner-prices":
         for field, target in [("partner_id", "partners"), ("item_id", "items")]:
             if repo.get(connection, scoped, target, merged[field]) is None:
@@ -175,6 +180,8 @@ def mutate(context, resource, values, key, row_id=None, parent=None, deleting=Fa
             "projects": {"start_on", "end_on"},
             "accounts": {"statement_group"},
             "opening-balances": {"partner_id"},
+            "corporate-cards": {"employee_id"},
+            "cash-plan-items": {"bank_account_id"},
         }.get(resource, set())
         for field, value in values.items():
             if value is None and field not in nullable:

@@ -897,6 +897,7 @@ ACCOUNT_CHILDREN = (
     "card_transaction",
     "corporate_card",
     "bank_transaction",
+    "cash_plan_item",  # 계좌를 참조한다(1h 시드). 계좌보다 먼저 비운다.
     "bank_account",
     "budget_line",
     "opening_balance",

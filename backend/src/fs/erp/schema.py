@@ -624,3 +624,97 @@ class PurchaseTaxInvoiceCreate(ApiModel):
 
 class VatCollectIn(ApiModel):
     vat_period: VatPeriod = Field(alias="vatPeriod")
+
+
+# ---- DSN-11 1h 채권·채무·자금: E-38~E-41 ----
+Direction = Literal["IN", "OUT"]
+Last4 = Annotated[str, Field(pattern=r"^[0-9]{4}$")]
+
+
+class BankAccountCreate(ApiModel):
+    code: MasterCode
+    bank_name: str = Field(alias="bankName", min_length=1, max_length=60)
+    alias: str = Field(min_length=1, max_length=100)
+    # 합성 마스킹 값만 담는다. 실제 계좌번호를 넣지 않는다(DSN-11 F81).
+    masked_no: str = Field(alias="maskedNo", min_length=1, max_length=20)
+    account_id: int = Field(alias="accountId", gt=0)
+    is_active: bool = Field(True, alias="isActive")
+
+
+class BankAccountUpdate(ApiModel):
+    bank_name: str | None = Field(None, alias="bankName", min_length=1, max_length=60)
+    alias: str | None = Field(None, min_length=1, max_length=100)
+    masked_no: str | None = Field(None, alias="maskedNo", min_length=1, max_length=20)
+    account_id: int | None = Field(None, alias="accountId", gt=0)
+    is_active: bool | None = Field(None, alias="isActive")
+
+
+class CorporateCardCreate(ApiModel):
+    code: MasterCode
+    alias: str = Field(min_length=1, max_length=100)
+    last4: Last4
+    account_id: int = Field(alias="accountId", gt=0)
+    employee_id: int | None = Field(None, alias="employeeId", gt=0)
+    is_active: bool = Field(True, alias="isActive")
+
+
+class CorporateCardUpdate(ApiModel):
+    alias: str | None = Field(None, min_length=1, max_length=100)
+    last4: Last4 | None = None
+    account_id: int | None = Field(None, alias="accountId", gt=0)
+    employee_id: int | None = Field(None, alias="employeeId", gt=0)
+    is_active: bool | None = Field(None, alias="isActive")
+
+
+class CashPlanItemCreate(ApiModel):
+    expected_on: date = Field(alias="expectedOn")
+    direction: Direction
+    amount: Money
+    memo: str = Field(min_length=1, max_length=300)
+    bank_account_id: int | None = Field(None, alias="bankAccountId", gt=0)
+
+
+class CashPlanItemUpdate(ApiModel):
+    expected_on: date | None = Field(None, alias="expectedOn")
+    direction: Direction | None = None
+    amount: Money | None = None
+    memo: str | None = Field(None, min_length=1, max_length=300)
+    bank_account_id: int | None = Field(None, alias="bankAccountId", gt=0)
+
+
+class BankTransactionCreate(ApiModel):
+    bank_account_id: int = Field(alias="bankAccountId", gt=0)
+    txn_on: date = Field(alias="txnOn")
+    direction: Direction = "IN"
+    amount: Money = "0"
+    counterparty: str | None = Field(None, min_length=1, max_length=200)
+    memo: str | None = Field(None, min_length=1, max_length=300)
+    # 이으면 방향·금액을 문서에서 가져온다(손으로 적은 값은 버린다).
+    receipt_id: int | None = Field(None, alias="receiptId", gt=0)
+    payment_id: int | None = Field(None, alias="paymentId", gt=0)
+
+
+class CardTransactionCreate(ApiModel):
+    corporate_card_id: int = Field(alias="corporateCardId", gt=0)
+    used_on: date = Field(alias="usedOn")
+    merchant: str = Field(min_length=1, max_length=200)
+    supply_amount: Money = Field(alias="supplyAmount")
+    tax_amount: Money = Field(alias="taxAmount")
+    expense_account_id: int | None = Field(None, alias="expenseAccountId", gt=0)
+    department_id: int | None = Field(None, alias="departmentId", gt=0)
+    project_id: int | None = Field(None, alias="projectId", gt=0)
+
+
+class OffsetIn(ApiModel):
+    receivable_id: int = Field(alias="receivableId", gt=0)
+    payable_id: int = Field(alias="payableId", gt=0)
+    amount: Money
+    adjusted_on: date = Field(alias="adjustedOn")
+    reason: str | None = Field(None, min_length=1, max_length=300)
+
+
+class BadDebtIn(ApiModel):
+    receivable_id: int = Field(alias="receivableId", gt=0)
+    amount: Money
+    adjusted_on: date = Field(alias="adjustedOn")
+    reason: str = Field(min_length=1, max_length=300)

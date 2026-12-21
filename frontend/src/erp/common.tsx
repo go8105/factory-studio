@@ -73,6 +73,7 @@ export const monthsAgo = (n: number) => {
   return d.toLocaleDateString("sv-SE");
 };
 export const monthStart = () => today().slice(0, 7) + "-01";
+export const monthsAhead = (n: number) => monthsAgo(-n);
 
 export function Period({
   from,

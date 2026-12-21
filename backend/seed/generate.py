@@ -2290,7 +2290,120 @@ def _expenses_and_journals(
                 {"w": writer.workspace_id, "g": writer.generation_id},
             )
         writer.counts[table] += _business_row_count(writer, table)
+    _funds(writer)
     _closing(writer)
+
+
+def _funds(writer: SeedWriter) -> None:
+    """DSN-11 F81~F83 자금. 계좌번호·카드번호는 **합성 마스킹 값**만 둔다.
+
+    카드 사용 내역은 전부 '작성 중'으로 둔다 — 비용 전표로 만들지 제외할지는 사람이 고른다.
+    """
+    seed_date = writer.seed_date
+    bank = _id(writer, "erp.account", "account_code", "BANK")
+    accounts = writer.add(
+        "erp.bank_account",
+        [
+            {
+                "code": "BK-MAIN",
+                "bank_name": "합성은행",
+                "alias": "주거래 계좌",
+                "masked_no": "****-**-1234",
+                "account_id": bank,
+                "is_active": True,
+            },
+            {
+                "code": "BK-SUB",
+                "bank_name": "합성은행",
+                "alias": "급여 계좌",
+                "masked_no": "****-**-5678",
+                "account_id": bank,
+                "is_active": True,
+            },
+        ],
+        "code",
+    )
+    writer.add(
+        "erp.bank_transaction",
+        [
+            {
+                "bank_account_id": accounts[code],
+                "txn_on": calendar_date(seed_date, day),
+                "direction": direction,
+                "amount": amount,
+                "currency": "KRW",
+                "counterparty": counterparty,
+                "memo": memo,
+            }
+            for code, day, direction, amount, counterparty, memo in (
+                ("BK-MAIN", -40, "IN", 4_713_600, "고객 나", "수금 입금(합성)"),
+                ("BK-MAIN", -30, "OUT", 2_546_500, "공급사 라", "매입 대금 지급(합성)"),
+                ("BK-MAIN", -12, "IN", 2_000_000, "고객 가", "수금 입금(합성)"),
+                ("BK-SUB", -5, "OUT", 1_800_000, "급여 이체", "급여 지급(합성)"),
+            )
+        ],
+    )
+    cards = writer.add(
+        "erp.corporate_card",
+        [
+            {
+                "code": "CARD-01",
+                "alias": "관리부 법인카드",
+                "last4": "4321",
+                "account_id": _id(
+                    writer, "erp.account", "account_code", "CARD_PAYABLE"
+                ),
+                "employee_id": _id(writer, "erp.employee", "code", "E-3001"),
+                "is_active": True,
+            }
+        ],
+        "code",
+    )
+    welfare = _id(writer, "erp.account", "account_code", "WELFARE_EXPENSE")
+    admin = _id(writer, "erp.department", "code", "D-ADMIN")
+    writer.add(
+        "erp.card_transaction",
+        [
+            {
+                "corporate_card_id": cards["CARD-01"],
+                "used_on": calendar_date(seed_date, day),
+                "merchant": merchant,
+                "currency": "KRW",
+                "supply_amount": supply,
+                "tax_amount": tax,
+                "total_amount": supply + tax,
+                # 계정이 비어 있으면 전표로 만들 수 없다. 고르는 일을 사람에게 남긴다.
+                "expense_account_id": welfare if account else None,
+                "department_id": admin if account else None,
+                "project_id": None,
+                "status": status,
+                "journal_entry_id": None,
+            }
+            for day, merchant, supply, tax, account, status in (
+                (-9, "합성문구 사무용품", 120_000, 12_000, True, "draft"),
+                (-6, "합성식당 팀 식사", 80_000, 8_000, False, "draft"),
+                (-4, "합성주유소 개인 주유", 60_000, 6_000, False, "excluded"),
+            )
+        ],
+    )
+    writer.add(
+        "erp.cash_plan_item",
+        [
+            {
+                "expected_on": calendar_date(seed_date, day),
+                "direction": direction,
+                "amount": amount,
+                "currency": "KRW",
+                "memo": memo,
+                "bank_account_id": accounts["BK-MAIN"],
+            }
+            for day, direction, amount, memo in (
+                (7, "OUT", 3_000_000, "분기 임차료(예정)"),
+                (14, "OUT", 1_800_000, "급여(예정)"),
+                (21, "IN", 5_000_000, "신규 수주 선금(예정)"),
+            )
+        ],
+    )
 
 
 def _closing(writer: SeedWriter) -> None:

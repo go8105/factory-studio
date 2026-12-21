@@ -8,10 +8,12 @@ from fs.common.auth import AuthContext, require_csrf, resolve_auth
 from fs.common.errors import ApiError
 from fs.common.page import Page
 from fs.erp import (
+    adjust,
     books,
     closing,
     dashboard,
     expenses,
+    funds,
     journals,
     overview,
     procurement,
@@ -441,6 +443,25 @@ def master(path: str, resource: str, create, update, active: bool = True):
 master("/departments", "departments", schema.DepartmentCreate, schema.DepartmentUpdate)
 master("/employees", "employees", schema.EmployeeCreate, schema.EmployeeUpdate)
 master("/projects", "projects", schema.ProjectCreate, schema.ProjectUpdate)
+master(
+    "/bank-accounts",
+    "bank-accounts",
+    schema.BankAccountCreate,
+    schema.BankAccountUpdate,
+)
+master(
+    "/corporate-cards",
+    "corporate-cards",
+    schema.CorporateCardCreate,
+    schema.CorporateCardUpdate,
+)
+master(
+    "/cash-plan-items",
+    "cash-plan-items",
+    schema.CashPlanItemCreate,
+    schema.CashPlanItemUpdate,
+    active=False,
+)
 master(
     "/opening-balances",
     "opening-balances",
@@ -1571,3 +1592,107 @@ def post_vat_confirm(
 ):
     key = mutation(context, x_csrf_token, idempotency_key)
     return {"data": tax.confirm_return(context, return_id, key)}
+
+
+# ---- DSN-11 1h 채권·채무·자금: E-38 조정·연령 · E-39 입출금 · E-40 카드 · E-41 자금 계획 ----
+@router.get("/aging")
+def get_aging(context: Auth, side: str, as_of: date):
+    return {"data": adjust.aging(context, side, as_of)}
+
+
+@router.get("/adjustments")
+def list_adjustments(context: Auth, side: str):
+    return {"data": adjust.list_adjusts(context, side)}
+
+
+@router.post("/adjustments/offset", status_code=201)
+def post_offset(
+    payload: schema.OffsetIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": adjust.offset(context, payload.model_dump(), key)}
+
+
+@router.post("/adjustments/bad-debt", status_code=201)
+def post_bad_debt(
+    payload: schema.BadDebtIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": adjust.bad_debt(context, payload.model_dump(), key)}
+
+
+@router.get("/bank-transactions")
+def list_bank_transactions(context: Auth):
+    return {"data": funds.list_bank_transactions(context)}
+
+
+@router.post("/bank-transactions", status_code=201)
+def post_bank_transaction(
+    payload: schema.BankTransactionCreate,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": funds.add_bank_transaction(context, payload.model_dump(), key)}
+
+
+@router.delete("/bank-transactions/{row_id}", status_code=204)
+def delete_bank_transaction(
+    row_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    funds.delete_bank_transaction(context, row_id, key)
+    return Response(status_code=204)
+
+
+@router.get("/card-transactions")
+def list_card_transactions(context: Auth):
+    return {"data": funds.list_card_transactions(context)}
+
+
+@router.post("/card-transactions", status_code=201)
+def post_card_transaction(
+    payload: schema.CardTransactionCreate,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": funds.add_card_transaction(context, payload.model_dump(), key)}
+
+
+@router.post("/card-transactions/{row_id}/post")
+def post_card_entry(
+    row_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": funds.post_card(context, row_id, key)}
+
+
+@router.post("/card-transactions/{row_id}/exclude")
+def post_card_exclude(
+    row_id: int,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": funds.exclude_card(context, row_id, key)}
+
+
+@router.get("/cash-plan")
+def get_cash_plan(context: Auth, date_from: date, date_to: date):
+    return {"data": funds.cash_plan(context, date_from, date_to)}
