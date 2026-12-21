@@ -12,6 +12,9 @@
   - **`depreciation.journal_entry_id`는 쓰지 않는다.** 전표는 `source_kind`·`source_id`로 잇는다(다른 ERP 문서와 같다). 두 벌로 두면 역분개 뒤 한쪽이 옛 전표를 가리킨다.
   - **`erp1` 되돌리기 블록이 여섯 번째로 늘었다**(원가 결과가 품목을 참조한다). `erp1`이 배포되면 새 revision으로 옮긴다.
   - `copy.py`의 `ERP_SOURCE_TABLES`에 `cost_run`·`depreciation`을 더했다. 새 전표 원천을 만들면 여기를 함께 고친다.
+  - **시드 복사 한도는 올리지 않았다.** 2.2초로 넘었을 때 main도 같은 값이라, 임시 ID 지도를 고쳐 1.56초로 되돌렸다(`new_id` 인덱스 제거 + `CREATE` 일괄 전송). **다음에 또 넘으면 한도부터 올리지 말 것** — 남은 몫은 지도 표 98개 자체(표마다 하나씩 만든다)와 표마다 다시 만드는 MetaData다.
+  - **`clock_timestamp()`로 정렬하지 말 것.** 추가만 하는 이력 표는 **id**가 곧 일어난 순서다. 견적 이력이 CI에서 뒤집혔다(벽시계가 뒤로 갔다).
+  - **GW 수용 테스트는 병렬에서 흔들린다.** 실패하면 ①직렬 재현 ②새 DB ③main 순으로 가린다. 1i에서도 매번 다른 GW 테스트가 한둘 깨졌고 전부 직렬에서는 통과했다.
   - **상계는 여전히 시드로 시연하지 못한다**(1h 항목 참조). 1i에서도 B-001에 매출·매입을 함께 깔지 않았다.
 - **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`(**DB를 재사용하지 말 것**). 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_erp_cost.py -q`, 프런트는 `npm --prefix frontend test -- src/erp/cost.test.tsx`. 브라우저는 `preview_start backend|frontend` 뒤 **예시 데이터 초기화**하고 **WMS·MES를 한 번 연 다음**(안 열면 교차 조회가 None이다) /erp/cost-runs → 계산 → 확정, /erp/profit, /erp/budgets, /erp/fixed-assets.
 
