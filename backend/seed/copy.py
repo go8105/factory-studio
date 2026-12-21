@@ -261,17 +261,24 @@ def _copy_business_rows(
     # ERP 전표·조정의 원천(`source_kind` + `source_id`)은 FK가 아니라 다형 참조다.
     # 복사하면서 새 id로 바꿔 주지 않으면 복사본이 템플릿의 id를 가리킨 채 남는다.
     parents |= {name for name in seeded if name in ERP_SOURCE_TABLES}
-    for table_name in sorted(parents):
-        schema, table = table_name.split(".")
-        map_name = _map_name(table_name)
-        connection.execute(
-            text(
-                f'CREATE TEMP TABLE "{map_name}" (old_id bigint PRIMARY KEY, new_id bigint UNIQUE NOT NULL) ON COMMIT DROP'
+    # 부모 표마다 임시 ID 지도를 하나 만든다. 표 수만큼 늘어나는 비용이라 한 번에 보낸다 —
+    # 한 줄씩 보내면 왕복이 표 수의 두 배다(2026-12-21 ERP-1i에서 98표 × 2).
+    # new_id에는 인덱스를 두지 않는다. 값이 nextval이라 이미 유일하고, 지도마다 인덱스를
+    # 하나씩 더 만드는 비용이 복사 한 번에 0.2초였다.
+    ordered = sorted(parents)
+    if ordered:
+        connection.exec_driver_sql(
+            ";".join(
+                f'CREATE TEMP TABLE "{_map_name(name)}" '
+                "(old_id bigint PRIMARY KEY, new_id bigint NOT NULL) ON COMMIT DROP"
+                for name in ordered
             )
         )
+    for table_name in ordered:
+        schema, table = table_name.split(".")
         connection.execute(
             text(
-                f'INSERT INTO "{map_name}" '
+                f'INSERT INTO "{_map_name(table_name)}" '
                 f"SELECT id, nextval(pg_get_serial_sequence('{table_name}','id')) "
                 f'FROM "{schema}"."{table}" WHERE workspace_id=:source_workspace AND generation_id=:source_generation ORDER BY id'
             ),
@@ -326,6 +333,9 @@ ERP_SOURCE_TABLES = {
     # 1h: 상계·대손 전표는 조정 행을, 카드 전표는 사용 내역을 가리킨다(FK가 아니다).
     "erp.receivable_adjust",
     "erp.card_transaction",
+    # 1i: 매출원가 전표는 원가 계산을, 감가상각 전표는 상각 기록을 가리킨다(FK가 아니다).
+    "erp.cost_run",
+    "erp.depreciation",
 }
 # 종류 칸이 없는 표는 원천이 고정이다.
 ERP_FIXED_SOURCE = {

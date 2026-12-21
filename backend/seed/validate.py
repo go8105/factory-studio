@@ -73,8 +73,11 @@ EXPECTED_COUNTS = {
     "erp.corporate_card": 1,
     "erp.card_transaction": 3,
     "erp.cash_plan_item": 3,
-    "erp.journal_entry": 16,
-    "erp.journal_line": 42,
+    "erp.fixed_asset": 4,
+    "erp.budget": 1,
+    "erp.budget_line": 48,
+    "erp.journal_entry": 18,
+    "erp.journal_line": 46,
     "erp.opening_balance": 2,
     "erp.fiscal_period": 3,
     "erp.purchase_request": 2,
@@ -179,7 +182,7 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16325 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16384 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")

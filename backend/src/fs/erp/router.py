@@ -9,8 +9,11 @@ from fs.common.errors import ApiError
 from fs.common.page import Page
 from fs.erp import (
     adjust,
+    assets,
     books,
+    budget,
     closing,
+    cost,
     dashboard,
     expenses,
     funds,
@@ -460,6 +463,13 @@ master(
     "cash-plan-items",
     schema.CashPlanItemCreate,
     schema.CashPlanItemUpdate,
+    active=False,
+)
+master(
+    "/fixed-assets",
+    "fixed-assets",
+    schema.FixedAssetCreate,
+    schema.FixedAssetUpdate,
     active=False,
 )
 master(
@@ -1696,3 +1706,119 @@ def post_card_exclude(
 @router.get("/cash-plan")
 def get_cash_plan(context: Auth, date_from: date, date_to: date):
     return {"data": funds.cash_plan(context, date_from, date_to)}
+
+
+# ---- DSN-11 1i 원가·예산·자산 (E-27·E-28·E-42·E-43) ----
+@router.get("/cost-runs")
+def list_cost_runs(context: Auth, year: str | None = None):
+    return {"data": cost.list_runs(context, year)}
+
+
+@router.get("/cost-runs/{row_id}")
+def get_cost_run(row_id: int, context: Auth):
+    return {"data": cost.get_run(context, row_id)}
+
+
+@router.post("/cost-runs", status_code=201)
+def post_cost_run(
+    payload: schema.MonthIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": cost.create_run(context, payload.month, key)}
+
+
+@router.post("/cost-runs/{row_id}/confirm")
+def post_cost_run_confirm(
+    row_id: int, context: Auth, idempotency_key: Key = None, x_csrf_token: Csrf = None
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": cost.confirm_run(context, row_id, key)}
+
+
+@router.delete("/cost-runs/{row_id}", status_code=204)
+def delete_cost_run(
+    row_id: int, context: Auth, idempotency_key: Key = None, x_csrf_token: Csrf = None
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    cost.delete_run(context, row_id, key)
+    return Response(status_code=204)
+
+
+@router.get("/profit")
+def get_profit(context: Auth, date_from: date, date_to: date):
+    return {"data": cost.profit(context, date_from, date_to)}
+
+
+@router.get("/budgets")
+def list_budgets(context: Auth, year: str | None = None):
+    return {"data": budget.list_budgets(context, year)}
+
+
+@router.get("/budgets/{row_id}")
+def get_budget(row_id: int, context: Auth):
+    return {"data": budget.get_budget(context, row_id)}
+
+
+@router.post("/budgets", status_code=201)
+def post_budget(
+    payload: schema.YearIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": budget.create_budget(context, payload.year, key)}
+
+
+@router.put("/budgets/{row_id}/lines")
+def put_budget_lines(
+    row_id: int,
+    payload: schema.BudgetLinesIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    lines = [line.model_dump() for line in payload.lines]
+    return {"data": budget.replace_lines(context, row_id, lines, key)}
+
+
+@router.post("/budgets/{row_id}/confirm")
+def post_budget_confirm(
+    row_id: int, context: Auth, idempotency_key: Key = None, x_csrf_token: Csrf = None
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": budget.confirm_budget(context, row_id, key)}
+
+
+@router.delete("/budgets/{row_id}", status_code=204)
+def delete_budget(
+    row_id: int, context: Auth, idempotency_key: Key = None, x_csrf_token: Csrf = None
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    budget.delete_budget(context, row_id, key)
+    return Response(status_code=204)
+
+
+@router.get("/asset-summary")
+def get_asset_summary(context: Auth):
+    return {"data": assets.list_assets(context)}
+
+
+@router.get("/depreciations")
+def list_depreciations(context: Auth, month: str | None = None):
+    return {"data": assets.list_depreciations(context, month)}
+
+
+@router.post("/depreciations/run", status_code=201)
+def post_depreciation_run(
+    payload: schema.MonthIn,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": assets.run_month(context, payload.month, key)}

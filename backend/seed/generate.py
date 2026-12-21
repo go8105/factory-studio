@@ -21,6 +21,7 @@ from seed.common import (
     codebook,
     decimal,
     month_mondays,
+    month_shift,
     month_text,
     round_half_up,
 )
@@ -2267,6 +2268,34 @@ def _expenses_and_journals(
     scoped = SimpleNamespace(
         workspace_id=writer.workspace_id, generation_id=writer.generation_id
     )
+    # 제조원가(노무비·제조경비)는 원천 문서가 없다 — 급여·경비 배부의 결과라 손으로 쓴다.
+    # 이것이 없으면 원가 계산(E-27)의 배부가 재료비뿐이고 제조원가명세서(E-34)가 빈다.
+    mfg_month = month_shift(seed_date, -1).replace(day=20)
+    for code, pair, amount, label in (
+        ("LABOR_COST", "PAYROLL_PAYABLE", 6_000_000, "생산부 노무비(합성)"),
+        ("MFG_OVERHEAD", "BANK", 1_800_000, "제조경비 배부(합성)"),
+    ):
+        posting.write_entry(
+            writer.connection,
+            scoped,
+            entry_kind="GENERAL",
+            entry_date=mfg_month,
+            lines=[
+                {
+                    "account_id": _id(writer, "erp.account", "account_code", code),
+                    "side": "DEBIT",
+                    "amount": amount,
+                    "department_id": departments["D-PROD"],
+                },
+                {
+                    "account_id": _id(writer, "erp.account", "account_code", pair),
+                    "side": "CREDIT",
+                    "amount": amount,
+                },
+            ],
+            description=label,
+            department_id=departments["D-PROD"],
+        )
     for source in posting.SOURCES:
         rows = writer.connection.execute(
             text(f"SELECT src.id FROM ({source.sql}) src ORDER BY src.id"),
@@ -2291,6 +2320,7 @@ def _expenses_and_journals(
             )
         writer.counts[table] += _business_row_count(writer, table)
     _funds(writer)
+    _assets_and_budget(writer)
     _closing(writer)
 
 
@@ -2402,6 +2432,127 @@ def _funds(writer: SeedWriter) -> None:
                 (14, "OUT", 1_800_000, "급여(예정)"),
                 (21, "IN", 5_000_000, "신규 수주 선금(예정)"),
             )
+        ],
+    )
+
+
+def _assets_and_budget(writer: SeedWriter) -> None:
+    """DSN-11 F84·F85 예산과 고정자산.
+
+    **상각 기록과 원가 계산은 시드에 넣지 않는다.** 둘 다 화면에서 사람이 돌리는 일이고,
+    시드가 미리 돌려 두면 전표가 따라와 미반영 현황(E-31)이 지저분해진다. 자산과 예산은
+    등록해 두어야 돌릴 것이 생기므로 여기 둔다.
+    """
+    seed_date = writer.seed_date
+
+    def account(code: str) -> int:
+        return _id(writer, "erp.account", "account_code", code)
+
+    def department(code: str) -> int:
+        return _id(writer, "erp.department", "code", code)
+
+    writer.add(
+        "erp.fixed_asset",
+        [
+            {
+                "asset_no": asset_no,
+                "name": name,
+                "acquired_on": calendar_date(seed_date, days),
+                "acquisition_cost": cost,
+                "salvage_amount": salvage,
+                "useful_life_months": life,
+                "method": method,
+                "declining_rate": rate,
+                "currency": "KRW",
+                "asset_account_id": account("FIXED_ASSET"),
+                "expense_account_id": account("DEPRECIATION_EXPENSE"),
+                "accumulated_account_id": account("ACC_DEPRECIATION"),
+                "department_id": department(dept),
+                "status": "active",
+                "disposed_on": None,
+            }
+            for asset_no, name, days, cost, salvage, life, method, rate, dept in (
+                (
+                    "FA-0001",
+                    "사출기 2호",
+                    -400,
+                    48_000_000,
+                    4_800_000,
+                    60,
+                    "STRAIGHT",
+                    None,
+                    "D-PROD",
+                ),
+                (
+                    "FA-0002",
+                    "측정기 세트",
+                    -250,
+                    12_000_000,
+                    1_200_000,
+                    36,
+                    "STRAIGHT",
+                    None,
+                    "D-QA",
+                ),
+                (
+                    "FA-0003",
+                    "업무용 승합차",
+                    -180,
+                    32_000_000,
+                    3_200_000,
+                    60,
+                    "DECLINING",
+                    Decimal("0.4510"),
+                    "D-SALES",
+                ),
+                (
+                    "FA-0004",
+                    "사무용 가구",
+                    -90,
+                    6_000_000,
+                    600_000,
+                    48,
+                    "STRAIGHT",
+                    None,
+                    "D-ADMIN",
+                ),
+            )
+        ],
+        "asset_no",
+    )
+    budgets = writer.add(
+        "erp.budget",
+        [
+            {
+                "budget_year": f"{seed_date.year:04d}",
+                "version": 1,
+                "status": "confirmed",
+                "confirmed_at": at(seed_date, -300, 9),
+            }
+        ],
+        "budget_year",
+    )
+    # 부서·계정·월마다 한 줄. 실적은 저장하지 않고 확정 전표에서 그때그때 센다.
+    writer.add(
+        "erp.budget_line",
+        [
+            {
+                "budget_id": budgets[f"{seed_date.year:04d}"],
+                "budget_month": f"{seed_date.year:04d}-{month:02d}",
+                "department_id": department(dept),
+                "account_id": account(code),
+                "amount": amount,
+                "currency": "KRW",
+            }
+            # 실적이 붙는 계정을 고른다 — 지출결의(복리후생·여비)와 제조원가(노무비·경비).
+            # 전표가 한 건도 없는 계정만 넣으면 예산 화면이 0원 열만 보여 준다.
+            for dept, code, amount in (
+                ("D-ADMIN", "WELFARE_EXPENSE", 1_200_000),
+                ("D-ADMIN", "TRAVEL_EXPENSE", 600_000),
+                ("D-PROD", "LABOR_COST", 6_000_000),
+                ("D-PROD", "MFG_OVERHEAD", 2_000_000),
+            )
+            for month in range(1, 13)
         ],
     )
 

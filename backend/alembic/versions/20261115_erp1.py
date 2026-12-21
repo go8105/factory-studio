@@ -915,6 +915,9 @@ REMOVED_ROWS = [
         "WHERE transaction_kind NOT IN ('SALE', 'RECEIPT', 'PURCHASE', 'PAYMENT')"
     ),
     f"DELETE FROM erp.account WHERE account_code NOT IN ({OLD_ACCOUNTS})",
+    # 원가 결과는 품목을 참조한다(1i 시드는 아니지만 화면이 만든다). 품목을 지우기 전에 비운다.
+    "DELETE FROM erp.cost_allocation",
+    "DELETE FROM erp.cost_item_result",
     "DELETE FROM erp.item WHERE item_type IN ('merchandise', 'intangible')",
     "DELETE FROM erp.partner WHERE partner_kind = 'BOTH'",
     # ERP-1g 시드가 전송 단계를 쓴다. 옛 c499_check는 pending·issued만 받으므로

@@ -441,6 +441,30 @@
           "id": "E-41",
           "label": "자금 계획",
           "group": "자금"
+        },
+        {
+          "path": "cost-runs",
+          "id": "E-27",
+          "label": "원가 계산",
+          "group": "원가"
+        },
+        {
+          "path": "profit",
+          "id": "E-28",
+          "label": "이익 분석",
+          "group": "원가"
+        },
+        {
+          "path": "budgets",
+          "id": "E-42",
+          "label": "예산·실적",
+          "group": "예산·자산"
+        },
+        {
+          "path": "fixed-assets",
+          "id": "E-43",
+          "label": "고정자산·감가상각",
+          "group": "예산·자산"
         }
       ]
     },

@@ -106,7 +106,7 @@ def seed_env() -> Generator[SeedFixtureData]:
             if name not in ("hr.attendance", "hr.payslip_line")
         )
         # 14,795(검증기 기준) + core.holiday 16 — 휴일은 core라 validate의 표 수에 안 들어간다.
-        assert fixed == 16341 + len(MODULE_KEYS) + sum(
+        assert fixed == 16400 + len(MODULE_KEYS) + sum(
             GW_COUNTS.values()
         )  # SPC +2,752, gw·cmms·hr 모듈 행 +3, HR 시드 +107, 휴일 +16
         assert counts["hr.attendance"] > 0 and counts["hr.payslip_line"] > 0
@@ -133,7 +133,7 @@ def seed_env() -> Generator[SeedFixtureData]:
                 if name not in ("hr.attendance", "hr.payslip_line")
             )
             # 템플릿과 같되 core.workspace·data_generation 2행이 빠지고 휴일 16행이 더해진다.
-            assert fixed_copy == 16339 + len(MODULE_KEYS) + sum(
+            assert fixed_copy == 16398 + len(MODULE_KEYS) + sum(
                 GW_COUNTS.values()
             )  # SPC +2,752, HR 시드 +107, 휴일 +16
             copied.append((copied_workspace, copied_generation, target))
@@ -168,7 +168,7 @@ def test_seed_v1_row_counts(seed_env: SeedFixtureData) -> None:
         assert actual == EXPECTED_COUNTS, (
             f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}"
         )
-        assert sum(actual.values()) == 16325 + len(MODULE_KEYS) + sum(
+        assert sum(actual.values()) == 16384 + len(MODULE_KEYS) + sum(
             GW_COUNTS.values()
         ), f"V1 total={sum(actual.values())}"
         assert all(varying.values()), f"V1 date-varying empty: {varying}"
@@ -496,6 +496,10 @@ def test_seed_copy_performance_benchmark(
     # 추이: FS-015 중앙값 0.456초(표 ~150) → 2026-10-23 1.67초(표 230)
     #       → 2026-11-21 ERP-1d 약 2.0초(업무 표 279, 시드가 든 표 ~148)
     #       → 2026-11-23 ERP-1f **1.5초**(표 150). 1d가 올려 둔 한도를 되돌렸다.
+    #       → 2026-12-21 ERP-1i: 1g~1i가 표를 더해 main이 이미 **2.2초**였다(한도 밖).
+    #         한도를 올리는 대신 임시 ID 지도를 고쳤다 — new_id의 UNIQUE 인덱스를 없애고
+    #         (지도마다 인덱스를 하나씩 더 만들던 몫, 약 0.2초) CREATE 98건을 한 번에 보냈다
+    #         (왕복 98회, 약 0.35초). **1.56초**로 1f 수준을 되찾았다.
     # 1d에서 한도를 올리며 "다음엔 copy.py를 빠르게 만든다"고 적었고, 1f에서 그렇게 했다:
     # 시드 표마다 두 번씩 묻던 nullable FK 조회를 캐시해 카탈로그 질의 300여 건을 없앴다
     # (복사 한 번에 약 0.45초). **다음에도 한도부터 올리지 말 것** — 아직 남은 몫은

@@ -168,6 +168,40 @@ FROM erp.receivable_adjust j
 WHERE j.workspace_id=:w AND j.generation_id=:g AND j.adjust_kind='BAD_DEBT'""",
     rule="BAD_DEBT",
 )
+COGS = Source(
+    "cost_run",
+    "COGS",
+    "매출원가",
+    """
+SELECT r.id,
+       -- 원가는 달의 일이다. 전표 날짜는 그 달 말일로 둔다.
+       (to_date(r.cost_month, 'YYYY-MM') + INTERVAL '1 month - 1 day')::date entry_date,
+       NULL::bigint partner_id, NULL::bigint department_id, 0 supply, 0 tax,
+       sum(c.out_amount) total, 0 apply,
+       'CST-' || r.cost_month || '-v' || r.version ref
+FROM erp.cost_run r
+JOIN erp.cost_item_result c ON c.workspace_id=r.workspace_id
+ AND c.generation_id=r.generation_id AND c.cost_run_id=r.id
+JOIN erp.item i ON i.workspace_id=c.workspace_id AND i.generation_id=c.generation_id
+ AND i.id=c.item_id AND i.item_type='finished'
+WHERE r.workspace_id=:w AND r.generation_id=:g AND r.status='confirmed'
+GROUP BY r.id, r.cost_month, r.version
+HAVING sum(c.out_amount) > 0""",
+)
+DEPRECIATION = Source(
+    "depreciation",
+    "DEPRECIATION",
+    "감가상각",
+    """
+SELECT p.id,
+       (to_date(p.depreciation_month, 'YYYY-MM') + INTERVAL '1 month - 1 day')::date entry_date,
+       NULL::bigint partner_id, f.department_id, 0 supply, 0 tax, p.amount total,
+       0 apply, 'DP-' || p.depreciation_month || '-' || f.asset_no ref
+FROM erp.depreciation p
+JOIN erp.fixed_asset f ON f.workspace_id=p.workspace_id
+ AND f.generation_id=p.generation_id AND f.id=p.fixed_asset_id
+WHERE p.workspace_id=:w AND p.generation_id=:g""",
+)
 SOURCES = (
     SALE,
     PURCHASE,
@@ -179,6 +213,8 @@ SOURCES = (
     EXPENSE_CLAIM,
     OFFSET,
     BAD_DEBT,
+    COGS,
+    DEPRECIATION,
 )
 BY_KEY = {f"{s.kind}:{s.rule_kind}": s for s in SOURCES}
 # 막힌 이유. 업무는 이미 확정됐고 전표만 없다.

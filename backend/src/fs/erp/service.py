@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+from sqlalchemy import text
+
 from fs.common.db import get_engine
 from fs.common.engine import read
 from fs.common.errors import ApiError
@@ -64,6 +66,12 @@ LINKS = {
     "bank-accounts": [("account_id", "accounts")],
     "corporate-cards": [("account_id", "accounts"), ("employee_id", "employees")],
     "cash-plan-items": [("bank_account_id", "bank-accounts")],
+    "fixed-assets": [
+        ("asset_account_id", "accounts"),
+        ("expense_account_id", "accounts"),
+        ("accumulated_account_id", "accounts"),
+        ("department_id", "departments"),
+    ],
     "group-prices": [("price_group_id", "price-groups"), ("item_id", "items")],
     "partners": [
         ("sale_price_group_id", "price-groups"),
@@ -90,6 +98,53 @@ def _related(connection, scoped, resource, merged):
                 if wanted == "SALE"
                 else "구매 단가 그룹을 선택하세요.",
             )
+
+
+# 상각의 바탕이 되는 값들. 한 번이라도 상각한 뒤에 이것을 바꾸면 이미 쌓인 누계가 거짓이 된다.
+BASIS = (
+    "acquisition_cost",
+    "salvage_amount",
+    "useful_life_months",
+    "method",
+    "declining_rate",
+    "acquired_on",
+)
+
+
+def _fixed_asset(connection, scoped, merged, current, row_id):
+    """E-43 고정자산. DB CHECK가 받치는 것은 모양뿐이라 뜻은 여기서 본다."""
+    if Decimal(merged["salvage_amount"]) >= Decimal(merged["acquisition_cost"]):
+        raise invalid("salvage_amount", "잔존가는 취득가보다 작아야 합니다.")
+    if not 1 <= merged["useful_life_months"] <= 600:
+        raise invalid("useful_life_months", "내용연수는 1~600개월입니다.")
+    rate = merged.get("declining_rate")
+    if (merged["method"] == "DECLINING") != (rate is not None):
+        raise invalid("declining_rate", "정률법만 상각률을 받습니다.")
+    if rate is not None and not 0 < Decimal(rate) < 1:
+        raise invalid("declining_rate", "상각률은 0과 1 사이여야 합니다.")
+    if (merged["status"] == "disposed") != (merged.get("disposed_on") is not None):
+        raise invalid("disposed_on", "처분한 자산만 처분일을 받습니다.")
+    if merged.get("disposed_on") and merged["disposed_on"] < merged["acquired_on"]:
+        raise invalid("disposed_on", "처분일은 취득일 이후여야 합니다.")
+    if current is None:
+        return
+    changed = [f for f in BASIS if merged.get(f) != current.get(f)]
+    if (
+        changed
+        and connection.execute(
+            text(
+                "SELECT 1 FROM erp.depreciation WHERE workspace_id=:w AND generation_id=:g "
+                "AND fixed_asset_id=:id"
+            ),
+            {**repo.scope(scoped), "id": row_id},
+        ).first()
+    ):
+        raise ApiError(
+            409,
+            "PRECONDITION_NOT_MET",
+            "이미 상각한 자산의 취득가·잔존가·내용연수·상각 방법은 바꿀 수 없습니다.",
+            {"reason": "DEPRECIATED", "fields": [repo.camel(f) for f in changed]},
+        )
 
 
 def validate(connection, scoped, resource, values, current, row_id):
@@ -139,6 +194,8 @@ def validate(connection, scoped, resource, values, current, row_id):
         check_opening(connection, scoped, merged)
     if resource == "cash-plan-items" and Decimal(merged["amount"]) <= 0:
         raise invalid("amount", "금액은 0보다 커야 합니다.")
+    if resource == "fixed-assets":
+        _fixed_asset(connection, scoped, merged, current, row_id)
     if resource == "partner-prices":
         for field, target in [("partner_id", "partners"), ("item_id", "items")]:
             if repo.get(connection, scoped, target, merged[field]) is None:
@@ -182,6 +239,7 @@ def mutate(context, resource, values, key, row_id=None, parent=None, deleting=Fa
             "opening-balances": {"partner_id"},
             "corporate-cards": {"employee_id"},
             "cash-plan-items": {"bank_account_id"},
+            "fixed-assets": {"declining_rate", "department_id", "disposed_on"},
         }.get(resource, set())
         for field, value in values.items():
             if value is None and field not in nullable:

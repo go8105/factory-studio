@@ -22,6 +22,10 @@ import { Aging } from "./Aging";
 import { Banking } from "./Banking";
 import { Cards } from "./Cards";
 import { CashPlan } from "./CashPlan";
+import { CostRuns } from "./CostRuns";
+import { Profit } from "./Profit";
+import { Budgets } from "./Budgets";
+import { FixedAssets } from "./FixedAssets";
 import { Quotations } from "./Quotations";
 import { SalesPlans } from "./SalesPlans";
 import { SalesOrders } from "./SalesOrders";
@@ -79,6 +83,10 @@ export default function ErpRoutes() {
         <Route path="bank-accounts" element={<Banking />} />
         <Route path="corporate-cards" element={<Cards />} />
         <Route path="cash-plan" element={<CashPlan />} />
+        <Route path="cost-runs" element={<CostRuns />} />
+        <Route path="profit" element={<Profit />} />
+        <Route path="budgets" element={<Budgets />} />
+        <Route path="fixed-assets" element={<FixedAssets />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
