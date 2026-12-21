@@ -312,7 +312,7 @@ def _copy_business_rows(
 # 다형 원천을 가진 ERP 표와, 그 `source_kind`가 가리킬 수 있는 표들.
 ERP_SOURCE_HOLDERS = {
     "erp.journal_entry": "source_kind",
-    "erp.receivable_adjust": None,  # 반품 1종뿐이라 종류 칸이 없다
+    "erp.receivable_adjust": None,  # source_id는 반품만 쓴다(상계·대손은 비어 있다)
     "erp.payable_adjust": None,
 }
 ERP_SOURCE_TABLES = {
@@ -323,6 +323,9 @@ ERP_SOURCE_TABLES = {
     "erp.receipt_apply",
     "erp.payment_apply",
     "erp.expense_claim",
+    # 1h: 상계·대손 전표는 조정 행을, 카드 전표는 사용 내역을 가리킨다(FK가 아니다).
+    "erp.receivable_adjust",
+    "erp.card_transaction",
 }
 # 종류 칸이 없는 표는 원천이 고정이다.
 ERP_FIXED_SOURCE = {

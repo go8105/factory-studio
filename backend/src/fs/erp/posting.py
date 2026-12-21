@@ -38,6 +38,13 @@ class Source:
     # 문서번호가 전표 1건을 가리키는가. 수금 한 건이 여러 채권에 소명되면 번호가 겹치므로
     # 그때는 `source_ref`를 비운다(겹침 금지 인덱스가 문서번호에도 걸려 있다).
     unique_ref: bool = True
+    # 전표의 entry_kind와 분개규칙 키가 늘 같지는 않다. 상계·대손은 둘 다 'ADJUST' 전표이지만
+    # 규칙은 따로다(차·대가 다르다). 비우면 entry_kind를 그대로 쓴다.
+    rule: str = ""
+
+    @property
+    def rule_kind(self) -> str:
+        return self.rule or self.entry_kind
 
 
 SALE = Source(
@@ -137,6 +144,28 @@ SELECT c.id, c.claimed_on entry_date, NULL::bigint partner_id, c.department_id,
 FROM erp.expense_claim c
 WHERE c.workspace_id=:w AND c.generation_id=:g AND c.status='confirmed'""",
 )
+OFFSET = Source(
+    "receivable_adjust",
+    "ADJUST",
+    "채권·채무 상계",
+    """
+SELECT j.id, j.adjusted_on entry_date, j.partner_id, NULL::bigint department_id,
+       0 supply, 0 tax, j.amount total, j.amount apply, j.offset_no ref
+FROM erp.receivable_adjust j
+WHERE j.workspace_id=:w AND j.generation_id=:g AND j.adjust_kind='OFFSET'""",
+    rule="OFFSET",
+)
+BAD_DEBT = Source(
+    "receivable_adjust",
+    "ADJUST",
+    "대손",
+    """
+SELECT j.id, j.adjusted_on entry_date, j.partner_id, NULL::bigint department_id,
+       0 supply, 0 tax, j.amount total, j.amount apply, j.apply_key ref
+FROM erp.receivable_adjust j
+WHERE j.workspace_id=:w AND j.generation_id=:g AND j.adjust_kind='BAD_DEBT'""",
+    rule="BAD_DEBT",
+)
 SOURCES = (
     SALE,
     PURCHASE,
@@ -146,8 +175,10 @@ SOURCES = (
     RECEIPT,
     PAYMENT,
     EXPENSE_CLAIM,
+    OFFSET,
+    BAD_DEBT,
 )
-BY_KEY = {f"{s.kind}:{s.entry_kind}": s for s in SOURCES}
+BY_KEY = {f"{s.kind}:{s.rule_kind}": s for s in SOURCES}
 # 막힌 이유. 업무는 이미 확정됐고 전표만 없다.
 NO_RULE = "NO_RULE"
 MONTH_CLOSED = "MONTH_CLOSED"
@@ -282,7 +313,7 @@ def _amounts(row) -> dict[str, Decimal]:
 
 def build(connection, scoped, source: Source, row) -> tuple[list[dict], str | None]:
     """규칙으로 전표 라인을 만든다. 못 만들면 (빈 목록, 이유)."""
-    rules = _rules(connection, scoped, source.entry_kind)
+    rules = _rules(connection, scoped, source.rule_kind)
     if not rules:
         return [], NO_RULE
     if any(not r.is_active for r in rules):
@@ -410,7 +441,7 @@ def pending(connection, scoped) -> list[dict[str, Any]]:
             out.append(
                 {
                     "sourceKind": source.kind,
-                    "entryKind": source.entry_kind,
+                    "entryKind": source.rule_kind,
                     "sourceId": row.id,
                     "label": source.label,
                     "ref": row.ref,

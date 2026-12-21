@@ -417,6 +417,30 @@
           "id": "E-37",
           "label": "부가세 신고 집계",
           "group": "세무"
+        },
+        {
+          "path": "aging",
+          "id": "E-38",
+          "label": "채권·채무 조정·연령",
+          "group": "채권·채무"
+        },
+        {
+          "path": "bank-accounts",
+          "id": "E-39",
+          "label": "계좌·입출금",
+          "group": "자금"
+        },
+        {
+          "path": "corporate-cards",
+          "id": "E-40",
+          "label": "법인카드",
+          "group": "자금"
+        },
+        {
+          "path": "cash-plan",
+          "id": "E-41",
+          "label": "자금 계획",
+          "group": "자금"
         }
       ]
     },
