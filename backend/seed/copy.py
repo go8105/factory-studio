@@ -326,6 +326,9 @@ ERP_SOURCE_TABLES = {
     # 1h: 상계·대손 전표는 조정 행을, 카드 전표는 사용 내역을 가리킨다(FK가 아니다).
     "erp.receivable_adjust",
     "erp.card_transaction",
+    # 1i: 매출원가 전표는 원가 계산을, 감가상각 전표는 상각 기록을 가리킨다(FK가 아니다).
+    "erp.cost_run",
+    "erp.depreciation",
 }
 # 종류 칸이 없는 표는 원천이 고정이다.
 ERP_FIXED_SOURCE = {

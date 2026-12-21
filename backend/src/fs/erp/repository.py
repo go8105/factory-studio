@@ -65,6 +65,14 @@ TABLES = {
         "cash_plan_item",
         "expected_on,direction,amount,currency,memo,bank_account_id",
     ),
+    "fixed-assets": (
+        "fixed_asset",
+        (
+            "asset_no,name,acquired_on,acquisition_cost,salvage_amount,"
+            "useful_life_months,method,declining_rate,asset_account_id,"
+            "expense_account_id,accumulated_account_id,department_id,status,disposed_on"
+        ),
+    ),
 }
 # 코드 유일성을 서비스가 먼저 본다(DB UK보다 친절한 메시지).
 UNIQUE = {
@@ -81,6 +89,7 @@ UNIQUE = {
     "opening-balances": ["fiscal_year", "partner_id", "account_id"],
     "bank-accounts": ["code"],
     "corporate-cards": ["code"],
+    "fixed-assets": ["asset_no"],
 }
 REFERENCES = {
     "partners": [
@@ -147,6 +156,9 @@ REFERENCES = {
         ("bank_account", "account_id", "계좌"),
         ("corporate_card", "account_id", "법인카드"),
         ("budget_line", "account_id", "예산 명세"),
+        ("fixed_asset", "asset_account_id", "고정자산 자산 계정"),
+        ("fixed_asset", "expense_account_id", "고정자산 상각비 계정"),
+        ("fixed_asset", "accumulated_account_id", "고정자산 상각누계 계정"),
     ],
     "bank-accounts": [
         ("bank_transaction", "bank_account_id", "계좌 입출금"),
@@ -156,6 +168,9 @@ REFERENCES = {
     ],
     "corporate-cards": [
         ("card_transaction", "corporate_card_id", "카드 사용 내역"),
+    ],
+    "fixed-assets": [
+        ("depreciation", "fixed_asset_id", "감가상각"),
     ],
 }
 

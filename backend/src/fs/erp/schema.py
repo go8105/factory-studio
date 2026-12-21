@@ -718,3 +718,63 @@ class BadDebtIn(ApiModel):
     amount: Money
     adjusted_on: date = Field(alias="adjustedOn")
     reason: str = Field(min_length=1, max_length=300)
+
+
+# ---- DSN-11 1i 원가·예산·자산 ----
+Year = Annotated[str, Field(pattern=r"^[0-9]{4}$")]
+# numeric(5,4) 상각률. 0과 1 사이인지는 서비스가 본다.
+DecliningRate = Annotated[str, Field(pattern=r"^0(\.\d{1,4})?$")]
+DepreciationMethod = Literal["STRAIGHT", "DECLINING"]
+AssetStatus = Literal["active", "disposed"]
+
+
+class MonthIn(ApiModel):
+    month: Month
+
+
+class YearIn(ApiModel):
+    year: Year
+
+
+class BudgetLineIn(ApiModel):
+    budget_month: Month = Field(alias="budgetMonth")
+    department_id: int = Field(alias="departmentId", gt=0)
+    account_id: int = Field(alias="accountId", gt=0)
+    amount: Money
+
+
+class BudgetLinesIn(ApiModel):
+    lines: list[BudgetLineIn] = Field(max_length=600)
+
+
+class FixedAssetCreate(ApiModel):
+    asset_no: MasterCode = Field(alias="assetNo")
+    name: str = Field(min_length=1, max_length=200)
+    acquired_on: date = Field(alias="acquiredOn")
+    acquisition_cost: Money = Field(alias="acquisitionCost")
+    salvage_amount: Money = Field("0", alias="salvageAmount")
+    useful_life_months: int = Field(alias="usefulLifeMonths", ge=1, le=600)
+    method: DepreciationMethod = "STRAIGHT"
+    declining_rate: DecliningRate | None = Field(None, alias="decliningRate")
+    asset_account_id: int = Field(alias="assetAccountId", gt=0)
+    expense_account_id: int = Field(alias="expenseAccountId", gt=0)
+    accumulated_account_id: int = Field(alias="accumulatedAccountId", gt=0)
+    department_id: int | None = Field(None, alias="departmentId", gt=0)
+    status: AssetStatus = "active"
+    disposed_on: date | None = Field(None, alias="disposedOn")
+
+
+class FixedAssetUpdate(ApiModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    acquired_on: date | None = Field(None, alias="acquiredOn")
+    acquisition_cost: Money | None = Field(None, alias="acquisitionCost")
+    salvage_amount: Money | None = Field(None, alias="salvageAmount")
+    useful_life_months: int | None = Field(None, alias="usefulLifeMonths", ge=1, le=600)
+    method: DepreciationMethod | None = None
+    declining_rate: DecliningRate | None = Field(None, alias="decliningRate")
+    asset_account_id: int | None = Field(None, alias="assetAccountId", gt=0)
+    expense_account_id: int | None = Field(None, alias="expenseAccountId", gt=0)
+    accumulated_account_id: int | None = Field(None, alias="accumulatedAccountId", gt=0)
+    department_id: int | None = Field(None, alias="departmentId", gt=0)
+    status: AssetStatus | None = None
+    disposed_on: date | None = Field(None, alias="disposedOn")
