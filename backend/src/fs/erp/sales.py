@@ -167,7 +167,9 @@ WHERE l.workspace_id=:w AND l.generation_id=:g AND l.quotation_id = ANY(:ids)
 ORDER BY l.quotation_id, l.line_no"""
 HISTORY_SQL = f"""
 SELECT id, quotation_id, status, changed_at, reason FROM erp.quotation_status_history
-WHERE {_S} AND quotation_id = ANY(:ids) ORDER BY changed_at, id"""
+-- 붙인 순서가 곧 일어난 순서다(추가만 하는 표). `changed_at`은 clock_timestamp()라
+-- 벽시계가 뒤로 가면 두 줄의 앞뒤가 바뀐다 — 2026-12-21 CI에서 실제로 뒤집혔다.
+WHERE {_S} AND quotation_id = ANY(:ids) ORDER BY id"""
 QUOTE_FLOW = {
     "draft": {"confirmed", "cancelled"},
     "confirmed": {"sent", "cancelled"},
