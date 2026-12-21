@@ -1,3 +1,20 @@
+## 2026-12-21 ERP-1i — 원가·예산·자산 (ERP 41화면 완성 · DSN-11 종료)
+
+- **브랜치**: `erp-1i` (main `da26beb` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `cost_run`·`cost_item_result`·`cost_allocation`·`budget`·`budget_line`·`fixed_asset`·`depreciation` 일곱 표를 처음 쓴다.
+- **끝난 것**: E-27 원가 계산 · E-28 이익 분석 · E-42 예산·실적 · E-43 고정자산·감가상각(ERP 37 → **41화면**). 백엔드 `fs/erp/cost.py`·`fs/erp/budget.py`·`fs/erp/assets.py`, `posting.py`에 COGS·DEPRECIATION 원천, 시드 +43행(템플릿 **16,384행**), 도움말 e-27·e-28·e-42·e-43. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **DSN-11은 끝났다.** 남은 선택지는 운영 배포(미배포 마이그레이션 `spc1`~`erp1` + 템플릿 재생성), e2e, 또는 로드맵의 다음 솔루션. 사용자 결정 대기.
+- **주의**:
+  - **원가는 스냅샷이다.** 장부(1f)와 달리 저장한다 — 바깥(WMS·MES) 값을 읽어 나오기 때문이다. 다시 세면 이미 확정한 COGS 전표와 어긋난다. 고칠 일이 있으면 새 버전을 만든다.
+  - **생산 수량은 MES `finished_goods_receipts`다.** `production_results`를 쓰지 말 것 — 공정마다 행이 하나씩 나와 한 LOT이 공정 수만큼 세어진다(그 계약의 docstring이 경고한다).
+  - **배부한 원가는 WMS 입고 수량만큼만 재고가 된다.** 차액(`wipAmount`)은 저장하지 않고 조회할 때 계산해 화면이 말한다. 전액을 재고에 넣으면 단가가 부풀어 오른다(1i 브라우저에서 FG-T300이 두 배가 됐다).
+  - **재료비도 생산 수량 비율로 나눈다.** MES가 제품 단위 투입을 주지 않아서다. 제품별 실제 투입이 필요해지면 MES에 새 계약(`material_issues_by_item`)을 먼저 만든다.
+  - **`module_available`은 '꺼짐'과 '아직 안 열림'을 구분하지 않는다.** 교차 조회가 None을 줄 때 "사용하지 않아"라고만 쓰지 말 것 — 1i에서 그 문구가 거짓이었다. E-26·E-27 문구를 본보기로 쓴다.
+  - **`depreciation.journal_entry_id`는 쓰지 않는다.** 전표는 `source_kind`·`source_id`로 잇는다(다른 ERP 문서와 같다). 두 벌로 두면 역분개 뒤 한쪽이 옛 전표를 가리킨다.
+  - **`erp1` 되돌리기 블록이 여섯 번째로 늘었다**(원가 결과가 품목을 참조한다). `erp1`이 배포되면 새 revision으로 옮긴다.
+  - `copy.py`의 `ERP_SOURCE_TABLES`에 `cost_run`·`depreciation`을 더했다. 새 전표 원천을 만들면 여기를 함께 고친다.
+  - **상계는 여전히 시드로 시연하지 못한다**(1h 항목 참조). 1i에서도 B-001에 매출·매입을 함께 깔지 않았다.
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`(**DB를 재사용하지 말 것**). 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_erp_cost.py -q`, 프런트는 `npm --prefix frontend test -- src/erp/cost.test.tsx`. 브라우저는 `preview_start backend|frontend` 뒤 **예시 데이터 초기화**하고 **WMS·MES를 한 번 연 다음**(안 열면 교차 조회가 None이다) /erp/cost-runs → 계산 → 확정, /erp/profit, /erp/budgets, /erp/fixed-assets.
+
 ## 2026-12-21 ERP-1h — 채권·채무·자금 (다음: ERP-1i 원가·예산·자산, 마지막)
 
 - **브랜치**: `erp-1h` (main `578aede` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `bank_account`·`bank_transaction`·`corporate_card`·`card_transaction`·`cash_plan_item`을 처음 쓴다.
