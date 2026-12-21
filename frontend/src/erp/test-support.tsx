@@ -492,6 +492,20 @@ const ROWS: Record<string, unknown[]> = {
       projectCode: null,
     },
   ],
+  "/aging?side=payable": {
+    asOf: "2026-09-24",
+    buckets: [
+      { key: "NOT_DUE", label: "미도래" },
+      { key: "D30", label: "30일 이내" },
+      { key: "D60", label: "31~60일" },
+      { key: "D90", label: "61~90일" },
+      { key: "OVER", label: "90일 초과" },
+    ],
+    partners: [],
+    totals: { NOT_DUE: "0", D30: "0", D60: "0", D90: "0", OVER: "0" },
+    total: "0",
+    items: [],
+  } as unknown as unknown[],
   "/corporate-cards": [
     {
       id: 1,
@@ -759,8 +773,13 @@ export function mount(
             },
           }),
         );
-      const data =
-        ROWS[Object.keys(ROWS).find((k) => url.endsWith(k)) ?? ""] ?? [];
+      // 질의 문자열이 든 키(`/aging?side=payable`)가 먼저다 — 같은 경로가 조건에 따라
+      // 다른 답을 주는 화면이 있다. 없으면 경로만 보고 고른다.
+      const key =
+        Object.keys(ROWS).find(
+          (k) => k.includes("?") && String(input).includes(k),
+        ) ?? Object.keys(ROWS).find((k) => !k.includes("?") && url.endsWith(k));
+      const data = ROWS[key ?? ""] ?? [];
       return new Response(
         JSON.stringify({
           data,

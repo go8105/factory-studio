@@ -296,8 +296,8 @@ export function CostRuns() {
                 <p className="notice" role="note">
                   배부한 원가 가운데 {won(detail.wipAmount)}은 재고에 담지
                   못했습니다. MES가 만들었다는 수량과 WMS가 받았다는 수량이
-                  달라, 아직 제품이 되지 못한 몫입니다. 들어온 수량만큼만
-                  재고 금액으로 잡습니다.
+                  달라, 아직 제품이 되지 못한 몫입니다. 들어온 수량만큼만 재고
+                  금액으로 잡습니다.
                 </p>
               )}
               <DataTable
