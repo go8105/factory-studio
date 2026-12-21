@@ -1,3 +1,17 @@
+## 2026-12-21 ERP-1h — 채권·채무·자금 (다음: ERP-1i 원가·예산·자산, 마지막)
+
+- **브랜치**: `erp-1h` (main `578aede` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `bank_account`·`bank_transaction`·`corporate_card`·`card_transaction`·`cash_plan_item`을 처음 쓴다.
+- **끝난 것**: E-38 채권·채무 조정·연령 분석 · E-39 계좌·입출금 · E-40 법인카드 · E-41 자금 계획(ERP 33 → **37화면**). 백엔드 `fs/erp/adjust.py`·`fs/erp/funds.py`, 시드 +13행(템플릿 **16,341행**), 도움말 e-38~e-41. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **ERP-1i 원가·예산·자산**(E-42 예산·실적 F84 / E-43 고정자산·감가상각 F85, 그리고 F35·F36 원가). **1i를 끝내면 ERP 41화면이 차고 DSN-11이 끝난다.**
+- **주의**:
+  - **`posting.Source`에 `rule`이 생겼다**(분개규칙 키). 비우면 `entry_kind`를 쓴다. **전표 종류(`journal_entry.entry_kind`)는 DB CHECK가 16가지로 묶어 둔다** — 새 원천을 더할 때 그 목록에 없는 이름을 쓰면 CI에서야 터진다. 상계·대손이 둘 다 `ADJUST`인 이유다.
+  - **상계 API는 쪼개지 않는다.** 채권·채무를 한 요청에 함께 받는다. 한쪽만 만들 수 있으면 잔액이 거짓이 된다.
+  - **시드에는 상계할 짝이 없다**(고객은 매출만, 공급사는 매입만 있다). 화면이 단추를 잠그고 이유를 적는다. 1i에서 B-001(BOTH)에 매출·매입을 모두 깔면 시연이 가능해진다.
+  - **계좌·카드 번호는 합성 마스킹 값만** 둔다(`****-**-1234`, 뒤 4자리). 실제 번호를 넣지 않는다.
+  - **`erp1` 되돌리기 자식 목록에 `cash_plan_item`을 더했다.** 이 블록은 1h까지 **다섯 번** 늘었다 — `erp1`이 배포되면 새 revision으로 옮긴다.
+  - `copy.py`의 `ERP_SOURCE_TABLES`에 `receivable_adjust`·`card_transaction`을 더했다(다형 원천). 새 전표 원천을 만들면 여기를 함께 고친다.
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`(**DB를 재사용하지 말 것** — 묵은 인증 throttle이 GW·보안 테스트를 깨뜨린다). 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_erp_funds.py -q`, 프런트는 `npm --prefix frontend test -- src/erp/funds.test.tsx`. 브라우저는 `preview_start backend|frontend` 뒤 **새 게스트 공간**으로 /erp/aging·/erp/bank-accounts·/erp/corporate-cards·/erp/cash-plan.
+
 ## 2026-12-15 HYUDO-05·HANJUM-03 — www.hyudo.kr 랜딩·한줌 버전3 (운영 배포 bd54819)
 
 - **브랜치**: main에 병합·push·배포 완료(`bd54819`). **담당**: Claude Code. `card/`와 문서만 변경, EIP·DB 변경 없음.

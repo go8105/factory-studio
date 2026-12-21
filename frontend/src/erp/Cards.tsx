@@ -183,11 +183,14 @@ export function Cards() {
                   {
                     key: "accountCode",
                     label: "비용 계정",
+                    // 제외한 건에는 비용 계정이 필요 없다. 고르라고 하지 않는다.
                     render: (r) =>
                       r.accountCode ? (
                         `${r.accountCode} ${r.accountName}`
-                      ) : (
+                      ) : r.status === "draft" ? (
                         <Badge tone="warning">고르세요</Badge>
+                      ) : (
+                        "—"
                       ),
                   },
                   {

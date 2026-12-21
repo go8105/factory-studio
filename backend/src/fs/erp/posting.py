@@ -161,7 +161,9 @@ BAD_DEBT = Source(
     "대손",
     """
 SELECT j.id, j.adjusted_on entry_date, j.partner_id, NULL::bigint department_id,
-       0 supply, 0 tax, j.amount total, j.amount apply, j.apply_key ref
+       0 supply, 0 tax, j.amount total, j.amount apply,
+       -- 대손에는 문서번호가 없다. 사람이 읽을 번호를 여기서 만든다.
+       'BD-' || to_char(j.adjusted_on, 'YYYYMMDD') || '-' || j.id ref
 FROM erp.receivable_adjust j
 WHERE j.workspace_id=:w AND j.generation_id=:g AND j.adjust_kind='BAD_DEBT'""",
     rule="BAD_DEBT",

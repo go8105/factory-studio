@@ -10,7 +10,7 @@ import { Master, type InputField } from "./Master";
 import {
   ModuleOff,
   moduleOff,
-  monthsAgo,
+  monthsAhead,
   Period,
   today,
   useLists,
@@ -60,7 +60,7 @@ const items: InputField[] = [
 ];
 
 export function CashPlan() {
-  const [period, setPeriod] = useState({ from: monthsAgo(1), to: today() });
+  const [period, setPeriod] = useState({ from: today(), to: monthsAhead(3) });
   const { data, error, reload } = useLists<[Plan]>([
     `/cash-plan?date_from=${period.from}&date_to=${period.to}`,
   ]);
