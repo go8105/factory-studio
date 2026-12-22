@@ -165,6 +165,7 @@ MODULE_CHECKS = [
         "module_key IN ('mes', 'erp', 'fems', 'qms', 'wms', 'bems', 'spc', 'gw', 'cmms', 'hr', 'flow', 'pop')",
     ),
 ]
+MODULE_KEY = "pop"
 
 
 def upgrade() -> None:
@@ -176,7 +177,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # 모듈 행·평가가 남아 있으면 옛 CHECK 복원이 실패한다. CASCADE 없이 멈추는 쪽이 안전하다.
+    # 이 revision이 더한 모듈 키의 행을 먼저 지운다. 시드가 `MODULE_KEYS`대로 만들어 두므로
+    # 남겨 두면 옛 CHECK 복원이 걸려 멈춘다. **올리기는 행을 건드리지 않는다** — 올리기에서
+    # 넣으면 "고정 커밋에서 head로 올려도 데이터가 그대로인가" 검사가 깨진다(POP-1a).
+    if MODULE_KEY:
+        op.execute(f"DELETE FROM core.app_review WHERE module_key = '{MODULE_KEY}'")
+        op.execute(
+            f"DELETE FROM core.workspace_module WHERE module_key = '{MODULE_KEY}'"
+        )
     for table, name, old, _new in MODULE_CHECKS:
         op.execute(f"ALTER TABLE {table} DROP CONSTRAINT {name}")
         op.execute(f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ({old})")

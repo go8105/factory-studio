@@ -570,6 +570,30 @@ def test_flow_migration_roundtrip_preserves_records_and_favorites(
     custom = flow_migration("20261011_flow_board_custom.py")
     # Exercise only the Flow inverse/forward functions in this disposable test DB.
     # Do not roll back newer GW/WMS revisions or alter the Alembic head marker.
+    # flow_split의 역함수는 **그 시점(2026-10-10)의 모듈 키 목록**으로 CHECK를 되돌린다.
+    # 그 뒤에 생긴 키('pop' …)의 행이 남아 있으면 걸리므로, 맥락 밖에서 돌리기 전에 비운다.
+    # 솔루션을 더할 때마다 여기가 깨지지 않도록 **그 시점 목록에 없는 키를 모두** 지운다.
+    flow_era = (
+        "core",
+        "mes",
+        "erp",
+        "fems",
+        "qms",
+        "wms",
+        "bems",
+        "spc",
+        "gw",
+        "cmms",
+        "hr",
+        "flow",
+    )
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "DELETE FROM core.workspace_module WHERE NOT (module_key = ANY(:keys))"
+            ),
+            {"keys": list(flow_era)},
+        )
     with engine.begin() as c:
         custom.op = split.op = Operations(MigrationContext.configure(c))
         custom.downgrade()
