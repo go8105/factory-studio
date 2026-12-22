@@ -22,6 +22,11 @@ Claude Code. 브랜치 `pop-1b`(main `671315e` 기준). DSN-22 §6의 계약을 
 
 **취소는 지우는 것이 아니다.** `confirmed_entries`는 CANCEL 입력도 함께 주고, 원 입력 번호(`cancelsEntryNo`)를 가리킨다. 확정 시각 순서로 주므로 가져가는 쪽이 순서대로 처리하면 원 반영을 되돌린 뒤 다음으로 간다.
 
+## 1a의 빚을 제대로 갚았다
+1a에서 `test_gw_projects`의 flow 왕복 검사가 공유 DB의 모듈 키 CHECK를 좁히던 것을 고치며 **지금 CHECK를 떠 두었다 되돌리는** 방식을 썼다. 그런데 `pg_get_constraintdef`가 돌려준 글을 그대로 다시 넣으면 **뜻은 같아도 정규형이 달라진다**(`(ARRAY[…])::text[]` → `ARRAY[(x)::text, …]`). 설계 대조 검사(`test_schema_verifier`)는 `pg_get_expr(conbin)`로 비교하므로 이것을 어긋남으로 본다. 1b CI에서 그 한 건이 깨졌다.
+
+**제약 이름도 식도 `schema.json`에서 가져오게** 고쳤다 — 이름 규칙(`c<순번>_check`)은 `tools/build_migration.py`와 같은 곳이라 마이그레이션이 만든 것과 정확히 같다. 중간에 한 번 `LIKE '%module_key IN%'`으로 이름을 찾으려다 실패하기도 했다(Postgres는 `IN`을 `= ANY`로 바꿔 보여 준다).
+
 ## 검증
 - `test_pop_interfaces.py` **14 passed** — 꺼진 솔루션은 None, LOT 바코드 판별, 모르는 바코드는 `found=False`, 위치·LOT 허용 동작, 보류 경고는 주되 실사는 막지 않음, 대상 솔루션별 분리, `since` 뒤만, CANCEL이 원 번호를 가리킴, 명세 동반, 모르는 대상 솔루션은 빈 목록, 가져가지 않은 번호는 결과에 없음, 빈 질문은 빈 답, 끝난 호출 제외, **읽기만 해서 상대 표 행 수가 그대로**.
 - 앱 기동 확인(`create_app`).

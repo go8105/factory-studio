@@ -9,6 +9,7 @@
   - **`pop_context`의 `found=False`는 `None`과 다르다.** None은 솔루션이 꺼졌거나 그 공간에서 아직 열지 않은 것이고, `found=False`는 "그런 바코드가 없다"이다. 화면이 다르게 말해야 한다.
   - **허용 동작은 상태 값을 그대로 쓴다.** `wms.lot.status`는 대문자(AVAILABLE·HOLD·EXPIRED), `is_active`는 참·거짓이라 소문자로 맞춘다. 표마다 달라서 한 규칙으로 못 묶는다.
   - **`released_work_orders`·`pending_tasks`는 일부러 안 만들었다.** T-02 내 작업 목록을 만드는 1f에서 함께 한다(W0-6과 같은 판단 — 미리 두면 쓰이지 않는 추측이 된다).
+  - **`test_gw_projects`의 flow 왕복 검사는 CHECK를 설계 식으로 되살린다**(`_design_module_checks`). `pg_get_constraintdef`의 글을 그대로 쓰면 정규형이 달라져 `test_schema_verifier`가 깨진다. 또 Postgres는 `module_key IN (…)`을 `= ANY (…)`로 보여 주므로 **`LIKE '%module_key IN%'`으로 제약을 찾을 수 없다.**
   - **WMS 시드에 `wms.lot` 행이 없다.** 계약 검사가 직접 깐다(`_wms_lot`). 1g 시드를 만들 때 이 점을 다시 볼 것.
 - **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_pop_interfaces.py -q`(**저장소 뿌리에서** 돌린다 — `backend/`에서 돌리면 alembic 설정을 못 찾는다).
 
