@@ -458,6 +458,49 @@ def test_flow_alias_receipt_and_independent_module(company_env):
     )
 
 
+# 모듈 키 CHECK와 행을 떠 두었다 되돌린다. flow_split의 역·정함수는 **2026-10-10의 키 목록**으로
+# CHECK를 다시 쓰기 때문에, 그 뒤에 생긴 키를 쓰는 DB에서 그대로 돌리면 CHECK가 좁아진 채 남는다.
+# 그 DB를 공유하는 다음 검사가 전부 깨지므로, 맥락 밖에서 돌리는 쪽이 원래대로 돌려놓는다.
+_MODULE_CHECK_SQL = """
+SELECT cl.relname, con.conname, pg_get_constraintdef(con.oid)
+FROM pg_constraint con
+JOIN pg_class cl ON cl.oid = con.conrelid
+JOIN pg_namespace n ON n.oid = cl.relnamespace
+WHERE n.nspname = 'core' AND cl.relname IN ('workspace_module', 'app_review')
+  AND con.contype = 'c' AND pg_get_constraintdef(con.oid) LIKE '%module_key%'
+"""
+
+
+def _module_state(engine):
+    """지금 CHECK와 모듈 행을 뜨고 **행은 비운다**(되돌릴 때 좁아진 CHECK에 걸리지 않게)."""
+    with engine.begin() as c:
+        checks = c.execute(text(_MODULE_CHECK_SQL)).all()
+        rows = c.execute(
+            text("SELECT workspace_id, module_key, enabled FROM core.workspace_module")
+        ).all()
+        c.execute(text("DELETE FROM core.workspace_module"))
+    return checks, rows
+
+
+def _restore_module_state(engine, checks, rows):
+    with engine.begin() as c:
+        for table, name, definition in checks:
+            c.execute(
+                text(f"ALTER TABLE core.{table} DROP CONSTRAINT IF EXISTS {name}")
+            )
+            c.execute(
+                text(f"ALTER TABLE core.{table} ADD CONSTRAINT {name} {definition}")
+            )
+        for workspace_id, module_key, enabled in rows:
+            c.execute(
+                text(
+                    "INSERT INTO core.workspace_module (workspace_id, module_key, enabled) "
+                    "VALUES (:w, :k, :e) ON CONFLICT (workspace_id, module_key) DO NOTHING"
+                ),
+                {"w": workspace_id, "k": module_key, "e": enabled},
+            )
+
+
 def test_flow_migration_roundtrip_preserves_records_and_favorites(
     company_env, monkeypatch
 ):
@@ -570,30 +613,11 @@ def test_flow_migration_roundtrip_preserves_records_and_favorites(
     custom = flow_migration("20261011_flow_board_custom.py")
     # Exercise only the Flow inverse/forward functions in this disposable test DB.
     # Do not roll back newer GW/WMS revisions or alter the Alembic head marker.
-    # flow_split의 역함수는 **그 시점(2026-10-10)의 모듈 키 목록**으로 CHECK를 되돌린다.
-    # 그 뒤에 생긴 키('pop' …)의 행이 남아 있으면 걸리므로, 맥락 밖에서 돌리기 전에 비운다.
-    # 솔루션을 더할 때마다 여기가 깨지지 않도록 **그 시점 목록에 없는 키를 모두** 지운다.
-    flow_era = (
-        "core",
-        "mes",
-        "erp",
-        "fems",
-        "qms",
-        "wms",
-        "bems",
-        "spc",
-        "gw",
-        "cmms",
-        "hr",
-        "flow",
-    )
-    with engine.begin() as c:
-        c.execute(
-            text(
-                "DELETE FROM core.workspace_module WHERE NOT (module_key = ANY(:keys))"
-            ),
-            {"keys": list(flow_era)},
-        )
+    # flow_split의 역·정함수는 **그 시점(2026-10-10)의 모듈 키 목록**으로 CHECK를 다시 쓴다.
+    # 그 뒤에 생긴 키('pop' …)는 그 목록에 없어서, 그냥 돌리면 ①되돌릴 때 그 키의 행에 걸리고
+    # ②돌아온 CHECK에서 그 키가 사라져 **이 DB를 쓰는 다음 검사가 모두 깨진다**(1,113건).
+    # 지금 식과 행을 떠 두었다가 끝나고 그대로 되돌린다 — 솔루션을 더해도 이 검사는 그대로 돈다.
+    saved_checks, saved_rows = _module_state(engine)
     with engine.begin() as c:
         custom.op = split.op = Operations(MigrationContext.configure(c))
         custom.downgrade()
@@ -608,6 +632,7 @@ def test_flow_migration_roundtrip_preserves_records_and_favorites(
         custom.op = split.op = Operations(MigrationContext.configure(c))
         split.upgrade()
         custom.upgrade()
+    _restore_module_state(engine, saved_checks, saved_rows)
     assert snapshot("flow") == before
     assert security_snapshot() == security_before
     with engine.connect() as c:
