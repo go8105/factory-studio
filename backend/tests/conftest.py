@@ -210,6 +210,8 @@ PROVIDERS = {
     "bems": ("fems",),
     "spc": ("mes",),
     "gw": ("erp",),
+    # POP는 스캔할 때 MES·WMS에 "이 바코드가 무엇인가"를 묻는다(DSN-22 §6).
+    "pop": ("mes", "wms"),
 }
 
 

@@ -284,3 +284,115 @@ def stock_moves(
             }
         )
     return out
+
+
+# ---- POP 현장 단말 (DSN-22 §6) ----
+# 창고 스캔은 위치와 LOT 두 가지다. 품목 바코드도 받아 준다 — 현장에서 품목 라벨을 먼저
+# 찍는 일이 흔하다. WMS는 여기서 읽기만 하고, 반영은 POP 확정 입력을 가져갈 때 따로 한다.
+_POP_TARGETS = (
+    ("LOCATION", "wms.storage_location", "code", "name", "is_active"),
+    ("LOT", "wms.lot", "lot_no", "lot_no", "status"),
+    ("ITEM", "wms.item", "item_code", "name", "is_active"),
+)
+# 상태 값의 대소문자는 표마다 다르다(wms.lot은 AVAILABLE, is_active는 참·거짓). 있는 그대로 적는다.
+_POP_ALLOWED: dict[tuple[str, str], tuple[str, ...]] = {
+    ("LOCATION", "true"): ("PUTAWAY", "PICK", "COUNT", "MOVE"),
+    ("LOT", "AVAILABLE"): ("PUTAWAY", "PICK", "ISSUE", "COUNT", "MOVE"),
+    # 보류·만료 LOT은 세는 것(실사)만 할 수 있다. 움직이려면 먼저 풀어야 한다.
+    ("LOT", "HOLD"): ("COUNT",),
+    ("LOT", "EXPIRED"): ("COUNT",),
+    ("ITEM", "true"): ("RECEIVE", "COUNT"),
+}
+
+
+def pop_context(
+    connection: Connection, scoped: AuthContext, barcode: str
+) -> dict[str, Any] | None:
+    """스캔한 바코드가 WMS의 무엇인지와 다음 허용 동작. WMS 꺼짐이면 None.
+
+    **보류된 LOT은 경고를 함께 준다.** 보류는 상태가 아니라 따로 쌓이는 기록(`wms.lot_hold`)이라
+    상태만 보면 놓친다. 경고가 있어도 `allowed`를 비우지는 않는다 — 막을지는 현장 규칙이고,
+    여기서 할 일은 **아는 것을 다 말하는 것**이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    params = {"w": scoped.workspace_id, "g": scoped.generation_id, "code": barcode}
+    for kind, table, column, label, state in _POP_TARGETS:
+        row = (
+            connection.execute(
+                text(
+                    f"SELECT id, {column} code, {label} label, {state} state FROM {table} "
+                    f"WHERE workspace_id=:w AND generation_id=:g AND {column}=:code"
+                ),
+                params,
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            continue
+        state_text = (
+            str(row["state"]).lower()
+            if isinstance(row["state"], bool)
+            else str(row["state"])
+        )
+        warning = None
+        if kind == "LOT":
+            warning = connection.execute(
+                text(
+                    "SELECT reason FROM wms.lot_hold WHERE workspace_id=:w "
+                    "AND generation_id=:g AND lot_id=:id AND released_at IS NULL "
+                    "ORDER BY held_at DESC LIMIT 1"
+                ),
+                {**params, "id": row["id"]},
+            ).scalar_one_or_none()
+        return {
+            "barcode": barcode,
+            "found": True,
+            "kind": kind,
+            "code": row["code"],
+            "label": row["label"],
+            "state": state_text,
+            "allowed": list(_POP_ALLOWED.get((kind, state_text), ())),
+            "warning": warning,
+        }
+    return {
+        "barcode": barcode,
+        "found": False,
+        "kind": None,
+        "code": None,
+        "label": None,
+        "state": None,
+        "allowed": [],
+        "warning": None,
+    }
+
+
+def pop_results(
+    connection: Connection, scoped: AuthContext, entry_nos: list[str]
+) -> dict[str, dict[str, Any]] | None:
+    """POP 확정 입력의 반영 결과 `{entryNo: {result, rejectReason, importedAt}}`. WMS 꺼짐이면 None.
+
+    **목록에 없는 번호는 아직 가져가지 않은 것**(대기)이다. MES와 같은 규칙이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    if not entry_nos:
+        return {}
+    rows = connection.execute(
+        text(
+            "SELECT pop_entry_ref, entry_kind, result, reject_reason, imported_at "
+            "FROM wms.pop_import WHERE workspace_id=:w AND generation_id=:g "
+            "AND pop_entry_ref = ANY(:refs)"
+        ),
+        {"w": scoped.workspace_id, "g": scoped.generation_id, "refs": list(entry_nos)},
+    ).mappings()
+    return {
+        r["pop_entry_ref"]: {
+            "entryKind": r["entry_kind"],
+            "result": r["result"],
+            "rejectReason": r["reject_reason"],
+            "importedAt": r["imported_at"].isoformat(),
+        }
+        for r in rows
+    }
