@@ -5,8 +5,8 @@
 - **다음 할 일**: **POP-1b 교차 조회 계약** — MES·WMS가 주는 `pop_context`(스캔한 바코드가 무엇인지 즉시 판별)와 POP가 주는 확정 입력 목록. 그다음 1c(K 패턴 엔진·시작/교대·단말 관리) → 1d 생산 스캔 + MES 가져오기 → 1e 창고 스캔 + WMS 가져오기 → 1f 나머지 → 1g 시드·도움말·배포.
 - **주의**:
   - **모듈 행을 넣는 마이그레이션을 만들지 말 것.** HR `w1a_hr_module`을 따라 `pop1_module`을 만들었다가 CI 6건이 깨졌다 — `test_pinned_parent_data_survives_upgrade` 등이 **"올려도 기존 데이터가 그대로인가"**를 지문으로 본다. HR 때는 그 검사의 고정 커밋보다 먼저여서 통과했을 뿐이다. 이미 있는 공간의 모듈 행은 **템플릿 재생성**으로 해결한다(1g).
-  - **모듈 키 CHECK만 바꾸는 `pop1`의 되돌리기는 안전하다** — CI 4단계가 `clear_test_data.py`로 모듈 행을 먼저 비운다. 시드가 깔린 DB를 손으로 downgrade하면 막히는데, 그건 모든 모듈 키 마이그레이션이 같다(생성기 템플릿의 의도).
-  - **모듈 목록은 두 곳이었다.** `fs/common/modules.py` 말고 `core/service.py`의 새 회원 공간 INSERT에도 하드코딩돼 있었다(이번에 `MODULE_KEYS`로 고쳤다). 새 솔루션을 더할 때 **거기도 비어 있지 않은지** 확인할 것.
+  - **되돌리기는 생성기가 처리한다.** `tools/build_migration.py`를 고쳐 `--module-key`를 준 revision은 **downgrade에서 그 키의 모듈 행·평가를 먼저 지운다**. 시드가 `MODULE_KEYS`대로 행을 만들기 때문에 안 지우면 옛 CHECK 복원이 늘 막힌다(`test_gw_projects`가 그렇게 깨졌다).
+  - **모듈 키 목록은 세 곳이다.** ①`fs/common/modules.py` ②`core/service.py` 새 회원 공간 INSERT(이번에 `MODULE_KEYS`로 고쳤다) ③`20261010_flow_split.py`의 역함수(**이미 공유한 마이그레이션이라 고치지 않는다** — 그것을 맥락 밖에서 돌리는 `test_gw_projects`가 그 시점 목록에 없는 키를 먼저 비운다). 새 솔루션을 더할 때 ①②를 고치고 ③은 건드리지 말 것.
   - **`fs/common/modules.py`의 `BUSINESS_SCHEMAS`에 'pop'을 더했다.** 시드 복사·공간 정리·시드 검증이 모두 이 목록을 본다. 시드 총계 상수는 `len(MODULE_KEYS)`를 쓰므로 고칠 필요가 없었다.
   - **POP는 업무 스키마 밖을 참조하지 않는다.** MES 공정·WMS 위치·LOT은 전부 **코드 문자열 스냅샷**이다. 1b에서 교차 조회로 읽되 FK를 만들지 말 것(FS-013 §6).
   - **`pop.entry`는 확정 후 불변이다.** 정정은 지우지 않고 취소 입력·재제출로 남긴다. 가져가는 쪽(MES·WMS)은 `entry_no`로 멱등을 잡는다 — ERP `posting.py`의 "원천 1건당 전표 1건 + 못 만든 이유는 미반영 현황" 구조를 그대로 쓸 계획이다.
