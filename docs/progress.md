@@ -1,3 +1,42 @@
+# 2026-12-22 POP-1b — 교차 조회 계약 (DB·화면 변화 없음)
+
+Claude Code. 브랜치 `pop-1b`(main `671315e` 기준). DSN-22 §6의 계약을 만들었다. **마이그레이션 없음, 화면 없음, 시드 없음.** 새 모듈 `fs/pop/`(지금은 `interface.py`뿐).
+
+## 만든 것
+| 함수 | 어디 | 하는 일 |
+|---|---|---|
+| `mes.pop_context(barcode)` | MES | 스캔한 바코드가 LOT·박스·작업지시·작업자·설비 중 무엇인지와 **다음 허용 동작** |
+| `wms.pop_context(barcode)` | WMS | 위치·LOT·품목 중 무엇인지, 허용 동작, **보류 경고** |
+| `pop.confirmed_entries(target, since)` | POP | MES·WMS가 가져갈 확정 입력 + 명세 |
+| `pop.open_calls()` | POP | 끝나지 않은 호출(안돈) |
+| `mes.pop_results(entry_nos)` · `wms.pop_results(entry_nos)` | MES·WMS | 반영 결과(반영됨·거부됨+사유) |
+
+## 못 찾은 것은 오류가 아니다
+`pop_context`는 모르는 바코드에 **`found=False`로 답한다.** 꺼진 솔루션의 `None`과 다르다 — 현장 단말은 "이게 뭔지 모른다"와 "창고를 못 본다"를 다르게 말해야 한다. 찾았는데 상태가 아무 동작도 허락하지 않으면 `allowed`가 빈 목록이고, **그 자체가 답이다**(지금은 할 수 없습니다).
+
+## 보류는 상태가 아니다
+창고 LOT의 보류는 `wms.lot.status`가 아니라 따로 쌓이는 기록(`wms.lot_hold`)이다. 상태만 보면 놓치므로 **풀리지 않은 보류의 사유를 경고로 함께 준다.** 다만 경고가 있어도 `allowed`를 비우지는 않는다 — 막을지는 현장 규칙이고, 조회 함수가 할 일은 **아는 것을 다 말하는 것**이다.
+
+## 가져가기는 번호가 멱등 키다
+`pop.entry.entry_no`가 그대로 `<스키마>.pop_import.pop_entry_ref`가 된다. 그 표는 **1a 이전부터 MES·WMS에 있었다**(W2a에서 만들어 두고 POP가 없어 쓰지 못했다) — `pop_entry_ref`에 공간·세대별 UK가 걸려 있어 같은 입력을 두 번 반영할 수 없다. `pop_results`는 **목록에 없는 번호를 '대기'로 읽게** 한다. 거부와 구분하려고 0이나 빈 값을 만들어 넣지 않았다.
+
+**취소는 지우는 것이 아니다.** `confirmed_entries`는 CANCEL 입력도 함께 주고, 원 입력 번호(`cancelsEntryNo`)를 가리킨다. 확정 시각 순서로 주므로 가져가는 쪽이 순서대로 처리하면 원 반영을 되돌린 뒤 다음으로 간다.
+
+## 1a의 빚을 제대로 갚았다
+1a에서 `test_gw_projects`의 flow 왕복 검사가 공유 DB의 모듈 키 CHECK를 좁히던 것을 고치며 **지금 CHECK를 떠 두었다 되돌리는** 방식을 썼다. 그런데 `pg_get_constraintdef`가 돌려준 글을 그대로 다시 넣으면 **뜻은 같아도 정규형이 달라진다**(`(ARRAY[…])::text[]` → `ARRAY[(x)::text, …]`). 설계 대조 검사(`test_schema_verifier`)는 `pg_get_expr(conbin)`로 비교하므로 이것을 어긋남으로 본다. 1b CI에서 그 한 건이 깨졌다.
+
+**제약 이름도 식도 `schema.json`에서 가져오게** 고쳤다 — 이름 규칙(`c<순번>_check`)은 `tools/build_migration.py`와 같은 곳이라 마이그레이션이 만든 것과 정확히 같다. 중간에 한 번 `LIKE '%module_key IN%'`으로 이름을 찾으려다 실패하기도 했다(Postgres는 `IN`을 `= ANY`로 바꿔 보여 준다).
+
+## 검증
+- `test_pop_interfaces.py` **14 passed** — 꺼진 솔루션은 None, LOT 바코드 판별, 모르는 바코드는 `found=False`, 위치·LOT 허용 동작, 보류 경고는 주되 실사는 막지 않음, 대상 솔루션별 분리, `since` 뒤만, CANCEL이 원 번호를 가리킴, 명세 동반, 모르는 대상 솔루션은 빈 목록, 가져가지 않은 번호는 결과에 없음, 빈 질문은 빈 답, 끝난 호출 제외, **읽기만 해서 상대 표 행 수가 그대로**.
+- 앱 기동 확인(`create_app`).
+- 로컬 CI 1~5단계(새 DB).
+
+## 하지 않은 것
+- **`released_work_orders()`(MES)·`pending_tasks(location)`(WMS)는 넣지 않았다.** 둘 다 T-02 내 작업 목록이 쓰는 것이라 **그 화면을 만드는 1f에서 함께** 한다. 지금 만들면 쓰이지 않는 추측이 된다(W0-6에서 같은 판단을 기록했다).
+- 실제 가져오기(`pop_import`에 쓰는 쪽)는 **1d(MES)·1e(WMS)**다. 지금은 읽는 계약만 있다.
+- WMS 시드에 `wms.lot` 행이 없어 검사가 직접 깐다.
+
 # 2026-12-22 POP-1a — 현장 단말 DB (DB만, 화면 없음)
 
 Claude Code. 브랜치 `main`(배포 커밋 `96221d9` 뒤). 일괄 개발 **W3 현장·물류**의 첫 단계. DSN-22 설계를 그대로 옮겼다. 전체 **298 → 305표**(pop 7), 칼럼 3,525, FK 775. schema **v0.36.0 → v0.37.0**.

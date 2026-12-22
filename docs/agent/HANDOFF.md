@@ -1,3 +1,18 @@
+## 2026-12-22 POP-1b — 교차 조회 계약 (다음: POP-1c K 패턴 엔진)
+
+- **브랜치**: `pop-1b` (main `671315e` 기준). **담당**: Claude Code. **마이그레이션·화면·시드 없음.**
+- **끝난 것**: `fs/pop/interface.py` 신설(`confirmed_entries`·`open_calls`), MES·WMS에 `pop_context`·`pop_results` 추가, `conftest.PROVIDERS["pop"] = ("mes","wms")`. 계약 검사 14건. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **POP-1c** — K 패턴 엔진(전체화면·큰 버튼·숫자판·항상 포커스된 스캔 칸) + T-01 시작·교대 + T-20 단말·작업자 관리. 그다음 1d 생산 스캔 + MES 가져오기 → 1e 창고 스캔 + WMS 가져오기 → 1f 나머지(여기서 `released_work_orders`·`pending_tasks`) → 1g 시드·도움말·배포.
+- **주의**:
+  - **`pop_import`은 이미 있었다.** MES·WMS 둘 다 W2a에서 만들어 두고 POP가 없어 쓰지 못한 표다. `pop_entry_ref`(= `pop.entry.entry_no`)에 공간·세대별 UK가 걸려 있어 **그것이 멱등 키다.** 가져오기를 만들 때 새 표를 만들지 말 것.
+  - **`pop_results`는 모르는 번호를 목록에서 뺀다.** 부르는 쪽이 "없으면 대기"로 읽는다 — 거부(`REJECTED`+사유)와 구분하려고 빈 값을 만들어 넣지 않았다.
+  - **`pop_context`의 `found=False`는 `None`과 다르다.** None은 솔루션이 꺼졌거나 그 공간에서 아직 열지 않은 것이고, `found=False`는 "그런 바코드가 없다"이다. 화면이 다르게 말해야 한다.
+  - **허용 동작은 상태 값을 그대로 쓴다.** `wms.lot.status`는 대문자(AVAILABLE·HOLD·EXPIRED), `is_active`는 참·거짓이라 소문자로 맞춘다. 표마다 달라서 한 규칙으로 못 묶는다.
+  - **`released_work_orders`·`pending_tasks`는 일부러 안 만들었다.** T-02 내 작업 목록을 만드는 1f에서 함께 한다(W0-6과 같은 판단 — 미리 두면 쓰이지 않는 추측이 된다).
+  - **`test_gw_projects`의 flow 왕복 검사는 CHECK를 설계 식으로 되살린다**(`_design_module_checks`). `pg_get_constraintdef`의 글을 그대로 쓰면 정규형이 달라져 `test_schema_verifier`가 깨진다. 또 Postgres는 `module_key IN (…)`을 `= ANY (…)`로 보여 주므로 **`LIKE '%module_key IN%'`으로 제약을 찾을 수 없다.**
+  - **WMS 시드에 `wms.lot` 행이 없다.** 계약 검사가 직접 깐다(`_wms_lot`). 1g 시드를 만들 때 이 점을 다시 볼 것.
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_pop_interfaces.py -q`(**저장소 뿌리에서** 돌린다 — `backend/`에서 돌리면 alembic 설정을 못 찾는다).
+
 ## 2026-12-22 POP-1a — 현장 단말 DB (다음: POP-1b 교차 조회 계약)
 
 - **브랜치**: `pop-1a` (main `fe4fc5c` 기준). **담당**: Claude Code. 일괄 개발 **W3 현장·물류**의 첫 단계.

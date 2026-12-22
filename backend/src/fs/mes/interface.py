@@ -712,3 +712,110 @@ def subcontract_results(
         }
         for r in rows
     ]
+
+
+# ---- POP 현장 단말 (DSN-22 §6) ----
+# POP는 스캔할 때마다 이 함수로 **바코드가 무엇인지** 묻고, 그 답을 스캔 원장에 스냅샷으로 남긴다.
+# MES는 여기서 읽기만 한다 — 반영은 POP 확정 입력을 가져갈 때(지연 가져오기) 따로 한다.
+_POP_TARGETS = (
+    # (종류, 표, 코드 칸, 사람이 읽을 이름, 상태 칸)
+    ("LOT", "mes.lot", "lot_no", "lot_no", "status"),
+    ("PACKING", "mes.packing_unit", "packing_no", "packing_no", "status"),
+    ("WORK_ORDER", "mes.work_order", "order_no", "order_no", "status"),
+    ("WORKER", "mes.worker", "code", "name", "is_active"),
+    ("EQUIPMENT", "mes.equipment", "equipment_code", "name", "is_active"),
+)
+# 상태가 허락하는 다음 동작. 여기 없는 상태는 "할 수 있는 것이 없다"이고, 그것도 답이다.
+_POP_ALLOWED: dict[tuple[str, str], tuple[str, ...]] = {
+    ("LOT", "ready"): ("ARRIVE", "START"),
+    ("LOT", "in_progress"): ("ISSUE", "COMPLETE", "INSPECT", "DOWNTIME"),
+    ("LOT", "completed"): ("PACK",),
+    ("PACKING", "open"): ("PACK",),
+    ("PACKING", "closed"): ("RECEIVE",),
+    ("WORK_ORDER", "released"): ("ARRIVE", "START"),
+    ("WORK_ORDER", "in_progress"): ("ARRIVE", "START", "COMPLETE"),
+    ("WORKER", "true"): (),
+    ("EQUIPMENT", "true"): ("START", "DOWNTIME"),
+}
+
+
+def pop_context(
+    connection: Connection, scoped: AuthContext, barcode: str
+) -> dict[str, Any] | None:
+    """스캔한 바코드가 MES의 무엇인지와 다음 허용 동작. MES 꺼짐이면 None.
+
+    못 찾으면 `found=False`로 돌려준다 — **None(꺼짐)과 다르다.** 찾았는데 상태가 아무 동작도
+    허락하지 않으면 `allowed`가 빈 목록이고, 그 자체가 현장에 줄 답이다(지금은 할 수 없습니다).
+    """
+    if not _enabled(connection, scoped):
+        return None
+    params = {"w": scoped.workspace_id, "g": scoped.generation_id, "code": barcode}
+    for kind, table, column, label, state in _POP_TARGETS:
+        row = (
+            connection.execute(
+                text(
+                    f"SELECT {column} code, {label} label, {state} state FROM {table} "
+                    "WHERE workspace_id=:w AND generation_id=:g AND "
+                    f"{column}=:code"
+                ),
+                params,
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            continue
+        state_text = (
+            str(row["state"]).lower()
+            if isinstance(row["state"], bool)
+            else str(row["state"])
+        )
+        return {
+            "barcode": barcode,
+            "found": True,
+            "kind": kind,
+            "code": row["code"],
+            "label": row["label"],
+            "state": state_text,
+            "allowed": list(_POP_ALLOWED.get((kind, state_text), ())),
+        }
+    return {
+        "barcode": barcode,
+        "found": False,
+        "kind": None,
+        "code": None,
+        "label": None,
+        "state": None,
+        "allowed": [],
+    }
+
+
+def pop_results(
+    connection: Connection, scoped: AuthContext, entry_nos: list[str]
+) -> dict[str, dict[str, Any]] | None:
+    """POP 확정 입력의 반영 결과 `{entryNo: {result, rejectReason, importedAt}}`. MES 꺼짐이면 None.
+
+    **목록에 없는 번호는 아직 가져가지 않은 것**(대기)이다. 거부와 구분하라고 0이나 빈 값을
+    만들어 넣지 않는다 — 묻는 쪽이 "없으면 대기"로 읽는다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    if not entry_nos:
+        return {}
+    rows = connection.execute(
+        text(
+            "SELECT pop_entry_ref, entry_kind, result, reject_reason, imported_at "
+            "FROM mes.pop_import WHERE workspace_id=:w AND generation_id=:g "
+            "AND pop_entry_ref = ANY(:refs)"
+        ),
+        {"w": scoped.workspace_id, "g": scoped.generation_id, "refs": list(entry_nos)},
+    ).mappings()
+    return {
+        r["pop_entry_ref"]: {
+            "entryKind": r["entry_kind"],
+            "result": r["result"],
+            "rejectReason": r["reject_reason"],
+            "importedAt": r["imported_at"].isoformat(),
+        }
+        for r in rows
+    }

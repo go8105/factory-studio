@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -461,35 +463,47 @@ def test_flow_alias_receipt_and_independent_module(company_env):
 # 모듈 키 CHECK와 행을 떠 두었다 되돌린다. flow_split의 역·정함수는 **2026-10-10의 키 목록**으로
 # CHECK를 다시 쓰기 때문에, 그 뒤에 생긴 키를 쓰는 DB에서 그대로 돌리면 CHECK가 좁아진 채 남는다.
 # 그 DB를 공유하는 다음 검사가 전부 깨지므로, 맥락 밖에서 돌리는 쪽이 원래대로 돌려놓는다.
-_MODULE_CHECK_SQL = """
-SELECT cl.relname, con.conname, pg_get_constraintdef(con.oid)
-FROM pg_constraint con
-JOIN pg_class cl ON cl.oid = con.conrelid
-JOIN pg_namespace n ON n.oid = cl.relnamespace
-WHERE n.nspname = 'core' AND cl.relname IN ('workspace_module', 'app_review')
-  AND con.contype = 'c' AND pg_get_constraintdef(con.oid) LIKE '%module_key%'
-"""
+#
+# 되살릴 식은 **설계 파일에서 가져온다.** `pg_get_constraintdef`가 돌려준 글을 그대로 다시 넣으면
+# 뜻은 같아도 정규형이 달라져(`(ARRAY[…])::text[]` → `ARRAY[(x)::text, …]`) 설계 대조 검사가
+# 어긋난다(POP-1b에서 `test_schema_verifier`가 그렇게 깨졌다).
+def _design_module_checks():
+    """설계 파일에서 모듈 키 CHECK의 (표, 제약 이름, 식)을 가져온다.
+
+    제약 이름은 `tools/build_migration.py`와 같은 규칙(`c<순번>_check`)이라 마이그레이션이
+    만든 것과 같다. **식도 설계에서 가져온다** — `pg_get_constraintdef`가 돌려준 글을 그대로
+    다시 넣으면 뜻은 같아도 정규형이 달라져(`(ARRAY[…])::text[]` → `ARRAY[(x)::text, …]`)
+    설계 대조 검사가 어긋난다(POP-1b에서 `test_schema_verifier`가 그렇게 깨졌다).
+    """
+    design = json.loads(
+        (
+            Path(__file__).resolve().parents[2] / "docs/db/schema-metadata/schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    return [
+        (c["table"], f"c{index}_check", c["expression"])
+        for index, c in enumerate(design["constraints"])
+        if c["kind"] == "CHECK" and "module_key IN" in str(c.get("expression", ""))
+    ]
 
 
 def _module_state(engine):
-    """지금 CHECK와 모듈 행을 뜨고 **행은 비운다**(되돌릴 때 좁아진 CHECK에 걸리지 않게)."""
+    """모듈 행을 뜨고 **비운다**(되돌릴 때 좁아진 CHECK에 걸리지 않게)."""
     with engine.begin() as c:
-        checks = c.execute(text(_MODULE_CHECK_SQL)).all()
         rows = c.execute(
             text("SELECT workspace_id, module_key, enabled FROM core.workspace_module")
         ).all()
         c.execute(text("DELETE FROM core.workspace_module"))
-    return checks, rows
+    return rows
 
 
-def _restore_module_state(engine, checks, rows):
+def _restore_module_state(engine, rows):
+    """CHECK를 설계대로 되살리고 모듈 행을 되돌린다."""
     with engine.begin() as c:
-        for table, name, definition in checks:
+        for table, name, expression in _design_module_checks():
+            c.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
             c.execute(
-                text(f"ALTER TABLE core.{table} DROP CONSTRAINT IF EXISTS {name}")
-            )
-            c.execute(
-                text(f"ALTER TABLE core.{table} ADD CONSTRAINT {name} {definition}")
+                text(f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ({expression})")
             )
         for workspace_id, module_key, enabled in rows:
             c.execute(
@@ -617,7 +631,7 @@ def test_flow_migration_roundtrip_preserves_records_and_favorites(
     # 그 뒤에 생긴 키('pop' …)는 그 목록에 없어서, 그냥 돌리면 ①되돌릴 때 그 키의 행에 걸리고
     # ②돌아온 CHECK에서 그 키가 사라져 **이 DB를 쓰는 다음 검사가 모두 깨진다**(1,113건).
     # 지금 식과 행을 떠 두었다가 끝나고 그대로 되돌린다 — 솔루션을 더해도 이 검사는 그대로 돈다.
-    saved_checks, saved_rows = _module_state(engine)
+    saved_rows = _module_state(engine)
     with engine.begin() as c:
         custom.op = split.op = Operations(MigrationContext.configure(c))
         custom.downgrade()
@@ -632,7 +646,7 @@ def test_flow_migration_roundtrip_preserves_records_and_favorites(
         custom.op = split.op = Operations(MigrationContext.configure(c))
         split.upgrade()
         custom.upgrade()
-    _restore_module_state(engine, saved_checks, saved_rows)
+    _restore_module_state(engine, saved_rows)
     assert snapshot("flow") == before
     assert security_snapshot() == security_before
     with engine.connect() as c:
