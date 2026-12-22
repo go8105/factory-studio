@@ -20,6 +20,16 @@ Claude Code. 브랜치 `main`(배포 커밋 `96221d9` 뒤). 일괄 개발 **W3 �
 
 `pop1_module`은 **이미 있는 공간**(운영 회원 공간·살아 있는 게스트 공간)에도 모듈 행을 넣는다. 없으면 `module_available`이 거짓이라 POP가 영원히 '꺼짐'으로 보인다.
 
+## CI가 잡아낸 설계 실수
+처음에는 **`pop1_module`** revision을 따로 두어 **이미 있는 공간에도 모듈 행을 넣었다**(HR `w1a_hr_module`과 같은 방식). CI에서 6건이 깨졌다 — `test_pinned_parent_data_survives_upgrade`·`test_merge_both_existing_branches_preserves_original_data`·`test_flow_migration_roundtrip_preserves_records_and_favorites`. 전부 **"고정 커밋에서 head로 올려도 기존 데이터가 그대로인가"**를 지문으로 보는 검사이고, `core.workspace_module` 행 수가 135 → 147로 늘어 깨졌다.
+
+HR 때는 그 검사가 고정한 커밋보다 먼저여서 통과했을 뿐이다. **올리기가 기존 데이터를 바꾸면 안 된다**는 규칙이 맞으므로 `pop1_module`을 뺐다. 이미 있는 공간의 모듈 행은 POP가 실제로 생기는 **1g에서 템플릿 재생성**으로 해결한다 — 어차피 그 공간들은 세대 초기화를 해야 POP 데이터를 본다.
+
+되돌리기는 여전히 안전하다. `pop1`의 downgrade는 옛 CHECK를 되살리기만 하는데, CI 4단계가 `clear_test_data.py`로 모듈 행을 먼저 비우기 때문이다(그 템플릿의 "CASCADE 없이 멈추는 쪽이 안전하다"는 주석 그대로).
+
+## 지나다 찾은 것
+**새 회원 공간이 받는 모듈 목록이 `core/service.py`에 하드코딩돼 있었다.** `fs/common/modules.py`는 "새 솔루션을 만들 때는 **이 목록만** 고친다"고 적어 두었는데 실제로는 두 곳이었다 — 그대로 뒀으면 새로 가입한 회원에게만 POP가 영영 없었을 것이다. `MODULE_KEYS`를 쓰게 고쳤다.
+
 ## 화면에 나타나는 변화는 없다
 내 공간의 '앱 사용 여부'는 **프런트의 솔루션 목록**을 돌면서 모듈 행을 찾는다. POP는 아직 그 목록에 없어 토글이 생기지 않는다. 런처도 그대로다. 1a는 DB만이고, 보이는 것은 1c부터다.
 
