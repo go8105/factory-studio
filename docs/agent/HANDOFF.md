@@ -6,7 +6,8 @@
 - **주의**:
   - **모듈 행을 넣는 마이그레이션을 만들지 말 것.** HR `w1a_hr_module`을 따라 `pop1_module`을 만들었다가 CI 6건이 깨졌다 — `test_pinned_parent_data_survives_upgrade` 등이 **"올려도 기존 데이터가 그대로인가"**를 지문으로 본다. HR 때는 그 검사의 고정 커밋보다 먼저여서 통과했을 뿐이다. 이미 있는 공간의 모듈 행은 **템플릿 재생성**으로 해결한다(1g).
   - **되돌리기는 생성기가 처리한다.** `tools/build_migration.py`를 고쳐 `--module-key`를 준 revision은 **downgrade에서 그 키의 모듈 행·평가를 먼저 지운다**. 시드가 `MODULE_KEYS`대로 행을 만들기 때문에 안 지우면 옛 CHECK 복원이 늘 막힌다(`test_gw_projects`가 그렇게 깨졌다).
-  - **모듈 키 목록은 세 곳이다.** ①`fs/common/modules.py` ②`core/service.py` 새 회원 공간 INSERT(이번에 `MODULE_KEYS`로 고쳤다) ③`20261010_flow_split.py`의 역함수(**이미 공유한 마이그레이션이라 고치지 않는다** — 그것을 맥락 밖에서 돌리는 `test_gw_projects`가 그 시점 목록에 없는 키를 먼저 비운다). 새 솔루션을 더할 때 ①②를 고치고 ③은 건드리지 말 것.
+  - **모듈 키 목록은 세 곳이다.** ①`fs/common/modules.py` ②`core/service.py` 새 회원 공간 INSERT(이번에 `MODULE_KEYS`로 고쳤다) ③`20261010_flow_split.py`의 역·정함수(이미 공유한 마이그레이션이라 고치지 않는다). 새 솔루션을 더할 때 ①②를 고치고 ③은 건드리지 말 것.
+  - **`test_gw_projects`의 flow 왕복 검사는 공유 DB를 더럽힐 수 있다.** flow_split의 **정함수도** 그 시점 목록으로 CHECK를 다시 쓰기 때문에, 그냥 두면 새 키가 CHECK에서 사라진 채 남아 **같은 DB를 쓰는 다음 검사가 전부 setup에서 깨진다**(POP-1a에서 1,113건). 지금은 CHECK와 모듈 행을 떠 두었다 되돌린다(`_module_state`·`_restore_module_state`) — 건드리지 말 것.
   - **`fs/common/modules.py`의 `BUSINESS_SCHEMAS`에 'pop'을 더했다.** 시드 복사·공간 정리·시드 검증이 모두 이 목록을 본다. 시드 총계 상수는 `len(MODULE_KEYS)`를 쓰므로 고칠 필요가 없었다.
   - **POP는 업무 스키마 밖을 참조하지 않는다.** MES 공정·WMS 위치·LOT은 전부 **코드 문자열 스냅샷**이다. 1b에서 교차 조회로 읽되 FK를 만들지 말 것(FS-013 §6).
   - **`pop.entry`는 확정 후 불변이다.** 정정은 지우지 않고 취소 입력·재제출로 남긴다. 가져가는 쪽(MES·WMS)은 `entry_no`로 멱등을 잡는다 — ERP `posting.py`의 "원천 1건당 전표 1건 + 못 만든 이유는 미반영 현황" 구조를 그대로 쓸 계획이다.
