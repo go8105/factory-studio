@@ -1,3 +1,15 @@
+## 2026-12-22 운영 배포 — ERP-1i + 묵어 있던 1e~1i 시드 (main `96221d9`)
+
+- **배포 커밋**: `96221d9` (직전 운영 `da26beb`). **담당**: Claude Code. 마이그레이션 변경 없음 — 운영은 이미 `erp1` head였다.
+- **끝난 것**: `tools/deploy.sh --skip-ci-check`로 배포. **운영 템플릿 재생성**(새 세대, `sv-20261222-erp1i`). eip 200 · www 200 · DDL 대조 0 · 5xx 0. 운영 브라우저에서 E-39·E-42·E-43 데이터 확인.
+- **다음 할 일**: 사용자 결정 대기 — DSN-11이 끝났으므로 로드맵의 다음 솔루션, e2e, 또는 다른 작업.
+- **주의**:
+  - **시드 행을 더했으면 `SEED_VERSION`을 반드시 올린다.** 배포는 **버전 문자열이 다를 때만** 운영 템플릿을 다시 만든다. ERP-1e~1i가 올리지 않아 **다섯 단계 연속 코드만 배포되고 데이터는 안 갔다**(운영 템플릿이 1d 수준에 머물렀다). `backend/seed/common.py` 주석에 이유를 적어 뒀다.
+  - **옛 템플릿 세대를 지우지 않았다.** 기존 회원 공간이 그것을 쓴다. 새 시드는 **새로 만드는 공간**부터 적용되고, 기존 공간은 세대 초기화를 해야 보인다.
+  - GitHub Actions는 결제로 막혀 있다. `--skip-ci-check`는 **로컬 CI 1~5단계를 통과시킨 뒤에만** 쓴다.
+  - 백업은 `~/fs-backups/20261222-110423-96221d9.dump`. 되돌리기는 운영 폴더에서 `git checkout --detach da26beb` 후 재빌드.
+- **재현**: `bash tools/deploy.sh --dry-run --skip-ci-check`로 사전 점검만. 운영 DB 조회는 `docker exec factory-studio-prod-db-1 psql -U factory_studio -d factory_studio -Atc "<SQL>" </dev/null`.
+
 ## 2026-12-21 ERP-1i — 원가·예산·자산 (ERP 41화면 완성 · DSN-11 종료)
 
 - **브랜치**: `erp-1i` (main `da26beb` 기준). **담당**: Claude Code. **마이그레이션 없음** — 1a의 `cost_run`·`cost_item_result`·`cost_allocation`·`budget`·`budget_line`·`fixed_asset`·`depreciation` 일곱 표를 처음 쓴다.
