@@ -1,3 +1,59 @@
+# 2026-12-22 POP-1a — 현장 단말 DB (DB만, 화면 없음)
+
+Claude Code. 브랜치 `main`(배포 커밋 `96221d9` 뒤). 일괄 개발 **W3 현장·물류**의 첫 단계. DSN-22 설계를 그대로 옮겼다. 전체 **298 → 305표**(pop 7), 칼럼 3,525, FK 775. schema **v0.36.0 → v0.37.0**.
+
+## 한 것
+- `tools/apply_pop1.py` — 목표 설계(`schema-target.json`)의 pop 7표를 제품 설계(`schema.json`)로 옮긴다. 본보기는 `apply_w1a.py`(HR도 새 스키마 하나를 통째로 옮겼다). 기존 표를 고치지 않아 제자리 교체·nullable 동기화가 없다. 멱등.
+- 마이그레이션 **`pop1`**(67문, `tools/build_migration.py` 생성)과 **`pop1_module`**.
+- 모듈 키 `pop` — `core.workspace_module`·`core.app_review`의 CHECK와 코드 목록, `fs/common/modules.py`의 `BUSINESS_SCHEMAS`.
+- `schema.json`·`DB설계서.xlsx`·모듈별 ERD(`pop.mmd` 신설, 12 → 13편)를 같은 작업에서 갱신(AGENTS §4).
+
+## 표 7개
+`pop.terminal`(단말) · `pop.operator`(현장 작업자) · `pop.session`(단말 세션) · `pop.scan`(스캔 원장) · `pop.entry`(확정 입력) · `pop.entry_line`(입력 명세) · `pop.call`(호출).
+
+**POP는 업무 스키마 밖을 참조하지 않는다.** FK는 pop 안과 `core.data_generation`뿐이다(격리 검사 R1~R6 오류 0). 단말 설치 위치(MES 공정·WMS 위치)와 스캔 대상은 **코드 문자열 스냅샷**이고, 확정 입력은 MES·WMS가 읽어 가져간다(FS-013 §6).
+
+`pop.entry`가 가져가는 단위다 — `entry_no`가 곧 `pop_entry_ref`이고, 확정 후 불변이며 정정은 **지우지 않고** 취소 입력(`cancels_entry_id`)·재제출(`resubmit_of_id`)로 남긴다. 둘을 동시에 가질 수 없다는 CHECK와, 한 입력을 두 번 취소하지 못하게 하는 조건부 유니크 인덱스가 걸려 있다.
+
+## 미리 막은 것
+**모듈 키를 더하면 되돌리기가 깨진다.** 시드가 `MODULE_KEYS`대로 `module_key='pop'` 행을 만들므로, `pop1`이 옛 CHECK를 되살릴 때 그 행에 걸려 멈춘다. HR이 쓴 방식 그대로 **행은 두 번째 revision(`pop1_module`)이 맡게** 했다 — 알렘빅이 그것을 먼저 되돌려 행을 지우고, 그다음 `pop1`이 CHECK를 되살린다. 평가(`core.app_review`)도 함께 지운다. 시드를 깔고 **downgrade base → upgrade head**를 돌려 확인했다(일곱 번째가 될 뻔한 그 결함).
+
+`pop1_module`은 **이미 있는 공간**(운영 회원 공간·살아 있는 게스트 공간)에도 모듈 행을 넣는다. 없으면 `module_available`이 거짓이라 POP가 영원히 '꺼짐'으로 보인다.
+
+## CI가 잡아낸 설계 실수
+처음에는 **`pop1_module`** revision을 따로 두어 **이미 있는 공간에도 모듈 행을 넣었다**(HR `w1a_hr_module`과 같은 방식). CI에서 6건이 깨졌다 — `test_pinned_parent_data_survives_upgrade`·`test_merge_both_existing_branches_preserves_original_data`·`test_flow_migration_roundtrip_preserves_records_and_favorites`. 전부 **"고정 커밋에서 head로 올려도 기존 데이터가 그대로인가"**를 지문으로 보는 검사이고, `core.workspace_module` 행 수가 135 → 147로 늘어 깨졌다.
+
+HR 때는 그 검사가 고정한 커밋보다 먼저여서 통과했을 뿐이다. **올리기가 기존 데이터를 바꾸면 안 된다**는 규칙이 맞으므로 `pop1_module`을 뺐다. 이미 있는 공간의 모듈 행은 POP가 실제로 생기는 **1g에서 템플릿 재생성**으로 해결한다 — 어차피 그 공간들은 세대 초기화를 해야 POP 데이터를 본다.
+
+그런데 빼고 나니 **되돌리기가 깨졌다.** `test_gw_projects`가 시드가 깔린 DB를 비우지 않고 `downgrade`를 부르는데, `pop1`이 옛 CHECK를 되살릴 때 시드가 만든 `module_key='pop'` 행에 걸렸다. 생성기 템플릿은 "CASCADE 없이 멈추는 쪽이 안전하다"고 적어 두었지만, **`MODULE_KEYS`가 시드를 몰고 다니는 지금은 늘 걸린다.** `tools/build_migration.py`를 고쳐 **되돌릴 때 그 키의 행을 먼저 지우게** 했다 — 앞으로 모든 솔루션이 같은 처리를 받는다. **올리기는 그대로 행을 건드리지 않는다.**
+
+## 모듈 키 목록이 세 곳이었다
+`fs/common/modules.py`는 "새 솔루션을 만들 때는 **이 목록만** 고친다"고 적어 두었지만 실제로는 셋이었다.
+
+1. `fs/common/modules.py`의 `MODULE_KEYS` — 시드·복사·정리가 본다.
+2. `core/service.py`의 새 회원 공간 INSERT — **하드코딩**돼 있었다. 그대로 뒀으면 새로 가입한 회원에게만 POP가 영영 없었을 것이다. `MODULE_KEYS`를 쓰게 고쳤다.
+3. `20261010_flow_split.py`의 역·정함수 — 그 시점 목록으로 CHECK를 **다시 쓴다**. 이미 공유한 마이그레이션이라 고치지 않는다.
+
+3번이 특히 고약했다. 처음에는 "되돌리기 전에 새 키의 행만 비우면 된다"고 보고 그렇게 고쳤는데, **정함수도 같은 하드코딩 목록으로 CHECK를 다시 쓴다**는 것을 놓쳤다. 그 결과 검사가 끝난 뒤 공유 DB의 CHECK에서 `pop`이 사라졌고, **같은 DB를 쓰는 다음 검사 1,113건이 setup에서 깨졌다.** 지금은 그 검사가 **CHECK와 모듈 행을 떠 두었다가 끝나고 그대로 되돌린다** — 솔루션을 더해도 이 검사는 그대로 돈다.
+
+## 지나다 찾은 것
+**새 회원 공간이 받는 모듈 목록이 `core/service.py`에 하드코딩돼 있었다.** `fs/common/modules.py`는 "새 솔루션을 만들 때는 **이 목록만** 고친다"고 적어 두었는데 실제로는 두 곳이었다 — 그대로 뒀으면 새로 가입한 회원에게만 POP가 영영 없었을 것이다. `MODULE_KEYS`를 쓰게 고쳤다.
+
+## 화면에 나타나는 변화는 없다
+내 공간의 '앱 사용 여부'는 **프런트의 솔루션 목록**을 돌면서 모듈 행을 찾는다. POP는 아직 그 목록에 없어 토글이 생기지 않는다. 런처도 그대로다. 1a는 DB만이고, 보이는 것은 1c부터다.
+
+## 검증
+- `npm run db:validate` 오류 0 · 격리 검사 R1~R6 오류 0 · 도구 테스트 143건 통과.
+- 새 DB에 **upgrade head → 시드 → downgrade base → upgrade head**, DDL 대조 오류 0(두 번 모두).
+- `apply_pop1.py`를 두 번 돌려 같은 결과(멱등).
+- `test_common.py`·`test_seed.py` 30건 통과 — 모듈 행 12 → **13**, 시드 총계는 `len(MODULE_KEYS)`를 쓰고 있어 상수를 고칠 필요가 없었다.
+- 로컬 CI 1~5단계(새 DB).
+
+## 하지 않은 것
+- **시드 없음.** POP 시드는 1g에서 넣는다(단말·작업자가 먼저 있어야 세션이 생긴다).
+- 교차 조회 계약(`pop_context`·확정 입력 목록)은 **1b**다. 지금은 표만 있고 읽는 코드가 없다.
+- 운영 배포는 1g 뒤에 한 번만 한다.
+
 # 2026-12-22 운영 배포 — ERP-1i와 **묵어 있던 1e~1i 시드** (main `96221d9`)
 
 Claude Code. 운영 `da26beb` → **`96221d9`**. 마이그레이션 변경 없음(운영은 이미 `erp1` head였다). 백업 `~/fs-backups/20261222-110423-96221d9.dump`(1.5M).

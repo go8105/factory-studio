@@ -16,7 +16,7 @@ from fs.common.idempotency import (
     request_digest,
     save_receipt,
 )
-from fs.common.modules import BUSINESS_SCHEMAS
+from fs.common.modules import BUSINESS_SCHEMAS, MODULE_KEYS
 from fs.common.security import (
     guest_csrf_token,
     hash_password,
@@ -296,10 +296,11 @@ def create_member_account(
     ).scalar_one()
     connection.execute(
         text(
+            # 목록을 여기 또 적지 않는다 — 새 솔루션을 더할 때 한 곳만 고치게(fs.common.modules).
             "INSERT INTO core.workspace_module(workspace_id,module_key,enabled) "
-            "SELECT :w,m,true FROM unnest(ARRAY['core','mes','erp','fems','qms','wms','bems','spc','gw','cmms','hr','flow']) m"
+            "SELECT :w,m,true FROM unnest(CAST(:keys AS text[])) m"
         ),
-        {"w": workspace_id},
+        {"w": workspace_id, "keys": list(MODULE_KEYS)},
     )
     if admin:
         role_id = (
