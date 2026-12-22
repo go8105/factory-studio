@@ -8,9 +8,9 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-SEED_VERSION = (
-    "sv-20261018-wms1"  # W2b-1c C-3a: WMS 창고별 RECEIVING 입고장 칸(R-REC, F-REC) 추가
-)
+# 시드 행을 더했으면 **반드시 올린다.** 배포는 이 문자열이 달라질 때만 운영 템플릿을 다시
+# 만든다 — ERP-1e~1i가 이것을 올리지 않아 코드만 나가고 전표·자금·자산 시드는 운영에 없었다.
+SEED_VERSION = "sv-20261222-erp1i"  # ERP-1e~1i: 전표·지출결의·세무·자금·원가·예산·자산
 SEOUL = ZoneInfo("Asia/Seoul")
 CODEBOOK_PATH = Path(__file__).with_name("codebook.json")
 
