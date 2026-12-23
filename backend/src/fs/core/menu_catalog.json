@@ -1039,6 +1039,25 @@
       ]
     },
     {
+      "key": "pop",
+      "name": "POP",
+      "title": "현장 단말",
+      "screens": [
+        {
+          "path": "station",
+          "id": "T-01",
+          "label": "시작·교대",
+          "group": "현장"
+        },
+        {
+          "path": "terminals",
+          "id": "T-20",
+          "label": "단말·작업자 관리",
+          "group": "관리"
+        }
+      ]
+    },
+    {
       "key": "hr",
       "name": "HR",
       "title": "인사관리",
