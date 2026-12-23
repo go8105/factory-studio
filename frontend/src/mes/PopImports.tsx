@@ -40,7 +40,11 @@ export function PopImports() {
 
   const columns: Column<PopImport>[] = [
     { key: "popEntryRef", label: "입력 번호" },
-    { key: "entryKind", label: "종류", render: (r) => KIND[r.entryKind] ?? r.entryKind },
+    {
+      key: "entryKind",
+      label: "종류",
+      render: (r) => KIND[r.entryKind] ?? r.entryKind,
+    },
     { key: "barcodeValue", label: "바코드" },
     {
       key: "importedAt",
@@ -56,7 +60,11 @@ export function PopImports() {
         </Badge>
       ),
     },
-    { key: "rejectReason", label: "거부 사유", render: (r) => r.rejectReason ?? "-" },
+    {
+      key: "rejectReason",
+      label: "거부 사유",
+      render: (r) => r.rejectReason ?? "-",
+    },
   ];
 
   return (
@@ -80,7 +88,8 @@ export function PopImports() {
       <p className="notice">
         POP는 현장 입력을 자기 원장에 쌓기만 합니다. 실적·입고가 되는 것은
         여기서입니다 — MES가 경로 순서·BOM·입수 같은 자기 규칙으로 다시
-        검증하고, 맞지 않으면 사유와 함께 거부합니다. POP 기록은 바꾸지 않습니다.
+        검증하고, 맞지 않으면 사유와 함께 거부합니다. POP 기록은 바꾸지
+        않습니다.
       </p>
       {!data ? (
         <Loading />
