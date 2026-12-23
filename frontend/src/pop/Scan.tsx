@@ -223,6 +223,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
   const [lines, setLines] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<EntryKind>();
   const [focus, setFocus] = useState<string>();
+  const [second, setSecond] = useState<Record<string, ScanResult>>({});
   const [done, setDone] = useState<string>();
   if (moduleOff(error)) return <ModuleOff />;
 
@@ -233,6 +234,8 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
   );
   const chosen = offered.find((k) => k.kind === picked) ?? offered[0];
   const items = scanned?.plan?.inspectionItems ?? [];
+  // 보조 스캔이 거부되면 확정을 막는다 — 오투입은 가져오기까지 끌고 가지 않는다.
+  const blocked = Object.values(second).some((one) => one.result === "REJECT");
   // 진행 중인 공정이 있으면 그것을, 아직 시작 전이면 다음 공정을 보여 준다.
   const step = scanned?.plan?.running ?? scanned?.plan?.next;
 
@@ -242,6 +245,20 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     setLines({});
     setPicked(undefined);
     setFocus(undefined);
+    setSecond({});
+  }
+
+  /** 보조 스캔(자재 LOT·박스). 찍은 자리에서 **오투입을 바로 말해 준다**(F14·F31). */
+  async function look(name: string) {
+    const barcode = (values[name] ?? "").trim();
+    if (!barcode || !chosen) return;
+    const body = await send<ScanResult>("/scans", "POST", {
+      terminalCode: terminal,
+      barcode,
+      entryKinds: [chosen.kind],
+      primary: false,
+    });
+    if (body) setSecond((p) => ({ ...p, [name]: body }));
   }
 
   async function scan(barcode: string) {
@@ -323,22 +340,50 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
 
   function extra(item: Extra) {
     if (item.kind === "qty") return field(item.name, item.label, "values");
-    if (item.kind === "scan")
+    if (item.kind === "scan") {
+      const answer = second[item.name];
       return (
-        <label className="pop-field" key={item.name}>
-          <span>{item.label}</span>
-          <input
-            value={values[item.name] ?? ""}
-            autoComplete="off"
-            onChange={(e) =>
-              setValues((p) => ({
-                ...p,
-                [item.name]: e.target.value.toUpperCase(),
-              }))
-            }
-          />
-        </label>
+        <div key={item.name}>
+          <label className="pop-field">
+            <span>{item.label}</span>
+            <input
+              value={values[item.name] ?? ""}
+              autoComplete="off"
+              onChange={(e) =>
+                setValues((p) => ({
+                  ...p,
+                  [item.name]: e.target.value.toUpperCase(),
+                }))
+              }
+              onKeyDown={(e) => {
+                // 스캐너는 글자를 넣고 Enter를 친다. 보조 스캔도 **원장에 남긴다**(F41).
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                void look(item.name);
+              }}
+            />
+            <button
+              type="button"
+              className="secondary"
+              disabled={pending || !values[item.name]}
+              onClick={() => void look(item.name)}
+            >
+              확인
+            </button>
+          </label>
+          {answer && (
+            <p
+              className={
+                answer.result === "OK" ? "pop-note" : "pop-note pop-reject"
+              }
+              role={answer.result === "OK" ? "status" : "alert"}
+            >
+              {answer.result === "OK" ? answer.label : answer.message}
+            </p>
+          )}
+        </div>
       );
+    }
     if (item.kind === "pick") {
       const list = item.from === "timing" ? TIMING : codes[item.from];
       return (
@@ -548,7 +593,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
                 <button
                   type="button"
                   className="pop-big"
-                  disabled={pending || !chosen}
+                  disabled={pending || !chosen || blocked}
                   onClick={() => void confirm()}
                 >
                   확정

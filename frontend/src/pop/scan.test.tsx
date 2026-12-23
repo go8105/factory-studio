@@ -99,3 +99,24 @@ it("최근 입력은 반영 결과를 그대로 보여 준다", async () => {
     screen.getByText(/거부 — 다음에 시작할 공정이 없습니다./),
   ).toBeVisible();
 });
+
+it("보조 스캔이 거부되면 확정하지 못한다 — 오투입은 그 자리에서 막는다", async () => {
+  mount("/pop/issue", {
+    session: true,
+    scan2: {
+      ...scanned,
+      result: "REJECT",
+      message: "등록되지 않은 바코드입니다.",
+    },
+  });
+  const box = await screen.findByLabelText("작업 LOT 라벨");
+  fireEvent.change(box, { target: { value: "LOT-0001" } });
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  const material = await screen.findByLabelText("자재 LOT");
+  fireEvent.change(material, { target: { value: "NOPE" } });
+  fireEvent.keyDown(material, { key: "Enter" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "등록되지 않은 바코드입니다.",
+  );
+  expect(screen.getByRole("button", { name: "확정" })).toBeDisabled();
+});

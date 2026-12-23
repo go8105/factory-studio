@@ -1,3 +1,18 @@
+## 2026-12-23 POP-1d — 생산 스캔 T-03~T-09·M-23 가져오기 (다음: POP-1e 창고 스캔 + WMS 가져오기)
+
+- **브랜치**: `pop-1d` (main `f787858` 기준). **담당**: Claude Code. **마이그레이션·시드 없음.**
+- **끝난 것**: 생산 스캔 일곱 화면(한 엔진 `frontend/src/pop/Scan.tsx`의 `SPECS` 선언) · M-23 POP 가져오기 · 백엔드 `fs/pop/entries.py`·`fs/mes/pop_import.py` · `mes.interface`에 `pop_codes`·`pop_plan` · 도움말 8편. 전체 메뉴 **191**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **POP-1e 창고 스캔(T-10~T-15) + WMS 가져오기.** 화면은 `SPECS`에 선언을 더하고 `ScanScreen`의 단말 필터(`t.mode === "PRODUCTION"`)를 화면 모드로 바꾸면 된다 — 스캔·확정은 단말 모드를 보고 자동으로 WMS로 간다. 새로 쓸 것은 `fs/wms/pop_import.py`다. **보류 중인 W-16이 여기서 풀린다.**
+- **주의**:
+  - **MES 규칙을 가져오기에 다시 쓰지 말 것.** `execution.apply_start`·`apply_result`·`apply_issue`·`packing.apply_member`·`apply_receive`가 화면과 가져오기의 **공용 몸통**이다. WMS도 같게 한다 — 먼저 `fs/wms/*`에서 쓸 함수의 몸통을 끌어내고 그것을 부를 것.
+  - **조인 질의에 `_S` 상수를 그대로 쓰지 말 것.** 별칭이 앞 조건에만 붙어 `generation_id`가 모호해진다. `pop_import._of("t")`처럼 별칭을 받아 짓는다(1d에서 두 번 당했다).
+  - **거부 사유에 예외 이름을 흘리지 말 것.** `DBAPIError`는 한국어 한 줄로 바꾸고, 미리 알 수 있는 중복은 `ApiError`로 먼저 막는다.
+  - **보조 스캔도 원장에 남긴다**(`primary: false`). 거부되면 확정 단추를 막는다 — 오투입을 가져오기까지 끌고 가지 않는다.
+  - **공정 검사 시점은 `pop.entry.reason_code`에 넣는다.** 전용 칸이 설계에 없다. 창고 쪽에도 비슷한 칸이 모자라면 같은 식으로 쓰고 **마이그레이션을 더하지 말 것**.
+  - **MES 시드에 불량 코드·비가동 사유·공정 검사 기준이 없다.** T-04 불량 명세·T-08·T-09는 M-16·M-26에서 먼저 등록해야 쓸 수 있다. **1g 시드에서 함께 넣을 것**(WMS `wms.lot` 행 없음과 같은 묶음).
+  - **`pop.entry`의 `barcode_value`는 "그 입력을 결정한 스캔 값"이다.** ISSUE에서는 작업 LOT이 아니라 **자재 LOT**이다(F14).
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_pop_entries.py backend/tests/test_mes_pop_import.py -q`(저장소 뿌리에서), 프런트는 `npm --prefix frontend test -- src/pop`. 브라우저는 `preview_start backend|frontend` 뒤 /pop/terminals에서 단말·작업자를 등록하고 /pop/station에서 바코드를 찍은 다음 /pop/arrive → /pop/work → /mes/pop-imports.
+
 ## 2026-12-23 POP-1c — K 패턴 엔진·T-01·T-20 (다음: POP-1d 생산 스캔 + MES 가져오기)
 
 - **브랜치**: `pop-1c` (main `9c36949` 기준). **담당**: Claude Code. **마이그레이션·시드 없음.**

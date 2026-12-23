@@ -86,9 +86,12 @@ export function mount(
     session?: boolean;
     terminals?: unknown[];
     scan?: unknown;
+    /** 두 번째 스캔(보조 스캔)의 답. 없으면 첫 답을 다시 준다. */
+    scan2?: unknown;
     entries?: unknown[];
   } = {},
 ) {
+  let scans = 0;
   const rows: Record<string, unknown> = {
     "/api/v1/pop/terminals": options.terminals ?? [terminal],
     "/api/v1/pop/operators": operators,
@@ -100,8 +103,14 @@ export function mount(
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
       const url = String(input).split("?")[0];
-      if (init?.method === "POST" && url.endsWith("/pop/scans"))
-        return new Response(JSON.stringify({ data: options.scan ?? scanned }));
+      if (init?.method === "POST" && url.endsWith("/pop/scans")) {
+        scans += 1;
+        const answer =
+          scans > 1 && options.scan2
+            ? options.scan2
+            : (options.scan ?? scanned);
+        return new Response(JSON.stringify({ data: answer }));
+      }
       if (url.endsWith("/workspace/menus"))
         return new Response(
           JSON.stringify({
