@@ -1,3 +1,17 @@
+## 2026-12-23 POP-1c — K 패턴 엔진·T-01·T-20 (다음: POP-1d 생산 스캔 + MES 가져오기)
+
+- **브랜치**: `pop-1c` (main `9c36949` 기준). **담당**: Claude Code. **마이그레이션·시드 없음.**
+- **끝난 것**: K 패턴 엔진(`frontend/src/pop/terminal.tsx`) · T-01 시작·교대 · T-20 단말·작업자 관리 · 백엔드 `fs/pop/{masters,service,router,schema}.py`(경로 7개) · 도움말 t-01·t-20. 전체 메뉴 183. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **POP-1d 생산 스캔(T-03~T-09) + MES 가져오기.** 스캔 원장(`pop.scan`)과 확정 입력(`pop.entry`)이 거기서 처음 쓰인다. 가져오기는 `mes.pop_import`에 `pop_entry_ref`로 멱등을 잡고, 못 넣은 것은 사유를 남긴다(ERP `posting.py`의 미반영 현황과 같은 모양).
+- **주의**:
+  - **기준정보는 공통 엔진에 선언만 한다.** `fs.common.master`(백엔드)와 `shared/master.tsx`(프런트). ERP식 라우터를 새로 쓰지 말 것 — W0-4·W0-5가 그 일을 없애려고 만든 것이다.
+  - **`fs/pop/router.py`는 `from __future__ import annotations`를 쓰지 않는다.** 본문 모델을 변수로 받는 `_master_routes`가 주석을 글자로 미루면 FastAPI가 그 이름을 모듈에서 찾다 터진다(MES router와 같은 이유, 파일 맨 위에 적어 뒀다).
+  - **선택 입력 칸의 `blank`는 `null`로 둔다.** 빈 글자를 보내면 `min_length=1`에 걸린다(1c 브라우저에서 작업자 등록이 그렇게 막혔다).
+  - **K 화면의 스캔 칸은 커서를 놓지 않는다**(`onBlur`에서 되돌린다). 떠난 사이에 찍힌 바코드는 어디로 갔는지 알 수 없다.
+  - **`/sessions/current`가 두 개다** — core(로그인)와 pop(단말). 흉내 서버를 만들 때 경로 전체로 가른다(`frontend/src/pop/test-support.tsx`).
+  - **런처 타일에는 아직 없다.** `frontend/src/portal/Home.tsx`의 `solutions`에 POP를 넣는 것은 1g다(CMMS도 같은 상태다).
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> backend/.venv/bin/python -m pytest backend/tests/test_pop_terminals.py -q`(저장소 뿌리에서), 프런트는 `npm --prefix frontend test -- src/pop`. 브라우저는 `preview_start backend|frontend` 뒤 새 게스트 공간으로 /pop/terminals에서 단말·작업자를 등록하고 /pop/station.
+
 ## 2026-12-22 POP-1b — 교차 조회 계약 (다음: POP-1c K 패턴 엔진)
 
 - **브랜치**: `pop-1b` (main `671315e` 기준). **담당**: Claude Code. **마이그레이션·화면·시드 없음.**
