@@ -1,7 +1,7 @@
 """POP API (DSN-22). 1c 범위: 단말·작업자 기준정보(T-20)와 단말 세션(T-01).
 
 기준정보 네 경로는 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 묶어 준다.
-스캔 원장·확정 입력은 첫 스캔 화면을 만드는 1d부터다.
+1d에서 스캔 원장(T-03~T-09의 모든 스캔)과 확정 입력이 붙었다.
 """
 
 # 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
@@ -16,10 +16,12 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.pop import masters, service
+from fs.pop import entries, masters, service
 from fs.pop.schema import (
+    EntryCreate,
     OperatorCreate,
     OperatorUpdate,
+    ScanRequest,
     SessionStart,
     TerminalCreate,
     TerminalUpdate,
@@ -165,3 +167,37 @@ def post_session_end(
             {"fields": {"terminalCode": "단말 코드가 필요합니다."}},
         )
     return {"data": service.end_session(context, terminal, key)}
+
+
+@router.get("/lookups")
+def get_lookups(context: Auth, terminal: str = Query(min_length=1)):
+    """단말이 고를 코드 목록(설비·불량·비가동 사유)."""
+    return {"data": entries.lookups(context, terminal)}
+
+
+@router.post("/scans", status_code=201)
+def post_scan(
+    payload: ScanRequest,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    """스캔 한 번. 거부여도 201이다 — 원장에는 남았고, 결과는 본문이 말한다."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": entries.scan(context, payload.model_dump(), key)}
+
+
+@router.post("/entries", status_code=201)
+def post_entry(
+    payload: EntryCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": entries.confirm(context, payload.model_dump(), key)}
+
+
+@router.get("/entries")
+def list_entries(context: Auth, terminal: str = Query(min_length=1), limit: int = 10):
+    return {"data": entries.recent(context, terminal, Page(0, limit).checked().limit)}

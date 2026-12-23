@@ -142,6 +142,12 @@
           "group": "생산실행"
         },
         {
+          "path": "pop-imports",
+          "id": "M-23",
+          "label": "POP 가져오기",
+          "group": "생산실행"
+        },
+        {
           "path": "packing",
           "id": "M-08",
           "label": "패킹",
@@ -1047,6 +1053,48 @@
           "path": "station",
           "id": "T-01",
           "label": "시작·교대",
+          "group": "현장"
+        },
+        {
+          "path": "arrive",
+          "id": "T-03",
+          "label": "공정 입고",
+          "group": "현장"
+        },
+        {
+          "path": "work",
+          "id": "T-04",
+          "label": "작업 시작·완료",
+          "group": "현장"
+        },
+        {
+          "path": "issue",
+          "id": "T-05",
+          "label": "자재 투입",
+          "group": "현장"
+        },
+        {
+          "path": "pack",
+          "id": "T-06",
+          "label": "패킹",
+          "group": "현장"
+        },
+        {
+          "path": "receipt",
+          "id": "T-07",
+          "label": "완제품 입고",
+          "group": "현장"
+        },
+        {
+          "path": "downtime",
+          "id": "T-08",
+          "label": "비가동",
+          "group": "현장"
+        },
+        {
+          "path": "inspection",
+          "id": "T-09",
+          "label": "공정 검사",
           "group": "현장"
         },
         {

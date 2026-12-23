@@ -46,19 +46,62 @@ export const session = {
   operatorRole: "PRODUCTION",
 };
 
+export const lookups = {
+  equipments: [{ code: "EQ-INJ-01", name: "사출기 1호" }],
+  defectCodes: [{ code: "D-SHORT", name: "미성형" }],
+  reasonCodes: [{ code: "DT-JAM", name: "자재 걸림" }],
+};
+/** 스캔 응답 기본값: 진행 중인 LOT. 화면마다 필요한 것만 덮어쓴다. */
+export const scanned = {
+  barcode: "LOT-0001",
+  targetKind: "LOT",
+  result: "OK",
+  message: null,
+  code: "LOT-0001",
+  label: "LOT-0001",
+  state: "in_progress",
+  allowed: ["COMPLETE", "ISSUE", "INSPECT"],
+  plan: {
+    found: true,
+    lotNo: "LOT-0001",
+    unit: "EA",
+    running: { sequenceNo: 1, processName: "사출", inputQty: "1000" },
+    next: null,
+    inspectionItems: [
+      {
+        seq: 1,
+        name: "외경",
+        method: "RANGE",
+        lowerLimit: "9.9",
+        upperLimit: "10.1",
+        unit: "mm",
+      },
+    ],
+  },
+};
+
 export function mount(
   path: string,
-  options: { session?: boolean; terminals?: unknown[] } = {},
+  options: {
+    session?: boolean;
+    terminals?: unknown[];
+    scan?: unknown;
+    entries?: unknown[];
+  } = {},
 ) {
   const rows: Record<string, unknown> = {
     "/api/v1/pop/terminals": options.terminals ?? [terminal],
     "/api/v1/pop/operators": operators,
     "/api/v1/pop/sessions/current": options.session ? session : null,
+    "/api/v1/pop/lookups": lookups,
+    "/api/v1/pop/entries": options.entries ?? [],
   };
   const fetcher = vi
     .spyOn(globalThis, "fetch")
-    .mockImplementation(async (input) => {
+    .mockImplementation(async (input, init) => {
       const url = String(input).split("?")[0];
+      if (init?.method === "POST" && url.endsWith("/pop/scans"))
+        return new Response(JSON.stringify({ data: options.scan ?? scanned }));
       if (url.endsWith("/workspace/menus"))
         return new Response(
           JSON.stringify({

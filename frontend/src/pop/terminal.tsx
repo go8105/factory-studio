@@ -20,6 +20,7 @@ export function ScanField({
   submitLabel = "확인",
   suggestions = [],
   keypad = true,
+  hold = true,
 }: {
   label: string;
   value: string;
@@ -30,12 +31,14 @@ export function ScanField({
   /** 스캐너가 없을 때 고를 수 있는 코드. 데모에서 스캔을 흉내 낸다. */
   suggestions?: { code: string; label: string }[];
   keypad?: boolean;
+  /** 커서를 붙들지 여부. 확인 카드가 열려 있는 동안에는 놓아 준다 — 붙들면 그 칸에 값을 못 넣는다. */
+  hold?: boolean;
 }) {
   const box = useRef<HTMLInputElement>(null);
   // 단말 화면에서는 커서가 떠나면 다음 스캔이 어디로 갈지 모른다. 항상 되돌린다.
   useEffect(() => {
-    box.current?.focus();
-  }, [disabled]);
+    if (hold) box.current?.focus();
+  }, [disabled, hold]);
 
   function send(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +57,7 @@ export function ScanField({
           autoComplete="off"
           disabled={disabled}
           onChange={(e) => onChange(e.target.value.toUpperCase())}
-          onBlur={() => box.current?.focus()}
+          onBlur={() => hold && box.current?.focus()}
         />
         <button
           type="submit"
@@ -65,23 +68,12 @@ export function ScanField({
         </button>
       </div>
       {keypad && (
-        <div className="pop-keypad" role="group" aria-label="숫자판">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "0", "←"].map(
-            (key) => (
-              <button
-                key={key}
-                type="button"
-                className="secondary"
-                disabled={disabled}
-                onClick={() =>
-                  onChange(key === "←" ? value.slice(0, -1) : value + key)
-                }
-              >
-                {key}
-              </button>
-            ),
-          )}
-        </div>
+        <Keypad
+          disabled={disabled}
+          onKey={(key) =>
+            onChange(key === "←" ? value.slice(0, -1) : value + key)
+          }
+        />
       )}
       {suggestions.length > 0 && (
         <p className="pop-note muted">
@@ -100,6 +92,33 @@ export function ScanField({
         </p>
       )}
     </form>
+  );
+}
+
+/** 숫자판. 스캐너도 키보드도 없는 키오스크에서 값을 넣는 유일한 길이다. */
+export function Keypad({
+  onKey,
+  disabled,
+  keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "0", "←"],
+}: {
+  onKey: (key: string) => void;
+  disabled?: boolean;
+  keys?: string[];
+}) {
+  return (
+    <div className="pop-keypad" role="group" aria-label="숫자판">
+      {keys.map((key) => (
+        <button
+          key={key}
+          type="button"
+          className="secondary"
+          disabled={disabled}
+          onClick={() => onKey(key)}
+        >
+          {key}
+        </button>
+      ))}
+    </div>
   );
 }
 
