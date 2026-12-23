@@ -22,7 +22,8 @@ type OperatorDraft = {
   code: string;
   name: string;
   role: Operator["role"];
-  hrEmployeeCode: string;
+  // 비워 두면 **빈 글자가 아니라 null**을 보낸다 — 서버는 선택 칸에 빈 글자를 받지 않는다.
+  hrEmployeeCode: string | null;
   isActive: boolean;
 };
 
@@ -133,7 +134,7 @@ const operatorSpec: MasterSpec<Operator, OperatorDraft> = {
     code: "",
     name: "",
     role: "PRODUCTION",
-    hrEmployeeCode: "",
+    hrEmployeeCode: null,
     isActive: true,
   },
   intro: (
@@ -172,7 +173,7 @@ const operatorSpec: MasterSpec<Operator, OperatorDraft> = {
     {
       kind: "text",
       key: "hrEmployeeCode",
-      label: "HR 사원 코드",
+      label: "HR 사원 코드 (선택)",
       maxLength: 30,
       upper: true,
     },
