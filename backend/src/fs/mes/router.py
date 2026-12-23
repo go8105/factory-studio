@@ -10,7 +10,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.mes import dashboard, execution, masters, packing, planning, service
+from fs.mes import dashboard, execution, masters, packing, planning, pop_import, service
 from fs.mes import repository as repo
 from fs.mes.repository import Master
 from fs.mes.schema import (
@@ -873,3 +873,20 @@ _master_routes(
     nullable=frozenset({"item_id", "lower_limit", "upper_limit", "unit"}),
     filters=("processId", "itemId", "isActive"),
 )
+
+
+# ---- M-23 POP 가져오기 현황 ----
+@router.get("/pop-imports")
+def list_pop_imports(context: Auth) -> dict[str, object]:
+    return {"data": pop_import.list_imports(context)}
+
+
+@router.post("/pop-imports")
+def run_pop_import(
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict[str, object]:
+    """POP 미반영 입력을 지금 가져온다. MES 규칙으로 다시 검증해 반영하거나 거부한다."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": pop_import.run_import(context, key)}

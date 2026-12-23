@@ -59,3 +59,51 @@ class SessionStart(ApiModel):
     terminal_code: Code = Field(alias="terminalCode")
     # 스캐너가 넣는 작업자 바코드. 사람이 손으로 칠 수도 있어 앞뒤 공백을 떤다.
     operator_code: Code = Field(alias="operatorCode")
+
+
+# 1d 범위는 생산 입력 여덟 가지다. 창고 입력(RECEIVE·PUTAWAY·…)은 1e에서 더한다.
+EntryKind = Literal[
+    "ARRIVE",
+    "START",
+    "COMPLETE",
+    "ISSUE",
+    "PACK",
+    "RECEIVE",
+    "DOWNTIME",
+    "INSPECT",
+]
+QTY = r"^\d{1,15}(\.\d{1,3})?$"  # numeric(18,3)
+Barcode = Annotated[str, Field(min_length=1, max_length=80)]
+
+
+class ScanRequest(ApiModel):
+    terminal_code: Code = Field(alias="terminalCode")
+    barcode: Barcode
+    # 이 화면이 할 수 있는 동작들. 한 화면이 둘을 하기도 한다(T-04 시작·완료).
+    entry_kinds: list[EntryKind] = Field(alias="entryKinds", min_length=1, max_length=4)
+    # 이 스캔이 입력을 **결정하는** 값인지. 보조 스캔(자재 LOT·박스)은 찾기만 하면 된다.
+    primary: bool = True
+
+
+class EntryLine(ApiModel):
+    code: str = Field(min_length=1, max_length=50)
+    value: str | None = Field(None, pattern=QTY)
+    pass_value: bool | None = Field(None, alias="passValue")
+
+
+class EntryCreate(ApiModel):
+    terminal_code: Code = Field(alias="terminalCode")
+    entry_kind: EntryKind = Field(alias="entryKind")
+    barcode_value: Barcode | None = Field(None, alias="barcodeValue")
+    lot_no: str | None = Field(None, alias="lotNo", max_length=50)
+    equipment_code: str | None = Field(None, alias="equipmentCode", max_length=40)
+    item_code: str | None = Field(None, alias="itemCode", max_length=40)
+    packing_no: str | None = Field(None, alias="packingNo", max_length=40)
+    qty: str | None = Field(None, pattern=QTY)
+    good_qty: str | None = Field(None, alias="goodQty", pattern=QTY)
+    defect_qty: str | None = Field(None, alias="defectQty", pattern=QTY)
+    unit: str | None = Field(None, max_length=10)
+    # 비가동 사유이자 공정 검사 시점(FIRST·MIDDLE·LAST)이다.
+    reason_code: str | None = Field(None, alias="reasonCode", max_length=30)
+    note: str | None = Field(None, max_length=300)
+    lines: list[EntryLine] = Field(default_factory=list, max_length=50)

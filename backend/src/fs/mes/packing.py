@@ -216,86 +216,85 @@ def delete_unit(context: AuthContext, unit_id: int, key: str) -> None:
 
 def set_member(context: AuthContext, box_id: int, lot_id: int, qty: str, key: str):
     """열린 BOX에 LOT 양품을 담거나(수량 0이면 뺀다) 수량을 바꾼다. LOT 합계 ≤ 최종 양품(M-G08)."""
-
-    def run(connection, scoped):
-        # 잠금: LOT 먼저(잔여 계산 근거 고정) → BOX
-        connection.execute(
-            text(f"SELECT 1 FROM mes.lot WHERE {_S} AND id=:id FOR UPDATE"),
-            {**_s(scoped), "id": lot_id},
-        )
-        box = _lock_units(connection, scoped, [box_id])[box_id]
-        if box["packing_kind"] != "BOX":
-            raise _conflict(
-                "LOT은 BOX에만 담습니다. PALLET에는 닫힌 BOX를 묶습니다.", "NOT_A_BOX"
-            )
-        if box["status"] != "open":
-            raise _conflict("닫힌 BOX의 내용은 바꿀 수 없습니다.", "UNIT_CLOSED")
-        amount = Decimal(qty)
-        current = _units(connection, scoped, box_id)[0]
-        existing = next((m for m in current["members"] if m["lotId"] == lot_id), None)
-        if amount == 0:
-            if existing is None:
-                raise _not_found("BOX 구성")
-            connection.execute(
-                text(f"DELETE FROM mes.packing_member WHERE {_S} AND id=:id"),
-                {**_s(scoped), "id": existing["id"]},
-            )
-            return _units(connection, scoped, box_id)[0], "packing_unit", box_id
-        lot_row = (
-            connection.execute(
-                text(LOT_GOOD_SQL + " AND t.id=:id"), {**_s(scoped), "id": lot_id}
-            )
-            .mappings()
-            .first()
-        )
-        if lot_row is None:
-            raise _field(
-                "lotId", "최종 공정까지 정상 완료된 LOT만 담습니다(전량 불량 LOT 제외)."
-            )
-        lot = _lot_row(lot_row)
-        if lot["unit"] == "EA" and amount != amount.to_integral_value():
-            raise _field("packedQty", "EA 수량은 정수입니다.")
-        others = [m for m in current["members"] if m["lotId"] != lot_id]
-        if others and (others[0]["itemId"], others[0]["unit"]) != (
-            lot["itemId"],
-            lot["unit"],
-        ):
-            raise _conflict("한 BOX에는 같은 품목·단위만 담습니다.", "MIXED_ITEM")
-        # 이 BOX의 기존 수량을 빼고 다시 합산한다
-        packed_elsewhere = Decimal(lot["packedQty"]) - (
-            Decimal(existing["packedQty"]) if existing else 0
-        )
-        available = Decimal(lot["finalGoodQty"]) - packed_elsewhere
-        if amount > available:
-            raise _conflict(
-                f"LOT {lot['lotNo']}의 담을 수 있는 양품은 {available.normalize():f}입니다.",
-                "EXCEEDS_GOOD_QTY",
-                availableQty=str(available),
-            )
-        if existing:
-            connection.execute(
-                text(
-                    f"UPDATE mes.packing_member SET packed_qty=:q WHERE {_S} AND id=:id"
-                ),
-                {**_s(scoped), "q": amount, "id": existing["id"]},
-            )
-        else:
-            connection.execute(
-                text(
-                    "INSERT INTO mes.packing_member (workspace_id, generation_id, packing_unit_id, "
-                    "lot_id, packed_qty) VALUES (:w, :g, :box, :lot, :q)"
-                ),
-                {**_s(scoped), "box": box_id, "lot": lot_id, "q": amount},
-            )
-        return _units(connection, scoped, box_id)[0], "packing_unit", box_id
-
     return _action(
         context,
         "mes.packing_member.set",
         key,
         {"box": box_id, "lot": lot_id, "qty": qty},
-        run,
+        lambda c, s: apply_member(c, s, box_id, lot_id, qty),
     )
+
+
+def apply_member(connection, scoped, box_id: int, lot_id: int, qty: str):
+    """BOX에 담기의 규칙과 쓰기. 화면도 POP 가져오기도 이 함수 하나를 쓴다."""
+    # 잠금: LOT 먼저(잔여 계산 근거 고정) → BOX
+    connection.execute(
+        text(f"SELECT 1 FROM mes.lot WHERE {_S} AND id=:id FOR UPDATE"),
+        {**_s(scoped), "id": lot_id},
+    )
+    box = _lock_units(connection, scoped, [box_id])[box_id]
+    if box["packing_kind"] != "BOX":
+        raise _conflict(
+            "LOT은 BOX에만 담습니다. PALLET에는 닫힌 BOX를 묶습니다.", "NOT_A_BOX"
+        )
+    if box["status"] != "open":
+        raise _conflict("닫힌 BOX의 내용은 바꿀 수 없습니다.", "UNIT_CLOSED")
+    amount = Decimal(qty)
+    current = _units(connection, scoped, box_id)[0]
+    existing = next((m for m in current["members"] if m["lotId"] == lot_id), None)
+    if amount == 0:
+        if existing is None:
+            raise _not_found("BOX 구성")
+        connection.execute(
+            text(f"DELETE FROM mes.packing_member WHERE {_S} AND id=:id"),
+            {**_s(scoped), "id": existing["id"]},
+        )
+        return _units(connection, scoped, box_id)[0], "packing_unit", box_id
+    lot_row = (
+        connection.execute(
+            text(LOT_GOOD_SQL + " AND t.id=:id"), {**_s(scoped), "id": lot_id}
+        )
+        .mappings()
+        .first()
+    )
+    if lot_row is None:
+        raise _field(
+            "lotId", "최종 공정까지 정상 완료된 LOT만 담습니다(전량 불량 LOT 제외)."
+        )
+    lot = _lot_row(lot_row)
+    if lot["unit"] == "EA" and amount != amount.to_integral_value():
+        raise _field("packedQty", "EA 수량은 정수입니다.")
+    others = [m for m in current["members"] if m["lotId"] != lot_id]
+    if others and (others[0]["itemId"], others[0]["unit"]) != (
+        lot["itemId"],
+        lot["unit"],
+    ):
+        raise _conflict("한 BOX에는 같은 품목·단위만 담습니다.", "MIXED_ITEM")
+    # 이 BOX의 기존 수량을 빼고 다시 합산한다
+    packed_elsewhere = Decimal(lot["packedQty"]) - (
+        Decimal(existing["packedQty"]) if existing else 0
+    )
+    available = Decimal(lot["finalGoodQty"]) - packed_elsewhere
+    if amount > available:
+        raise _conflict(
+            f"LOT {lot['lotNo']}의 담을 수 있는 양품은 {available.normalize():f}입니다.",
+            "EXCEEDS_GOOD_QTY",
+            availableQty=str(available),
+        )
+    if existing:
+        connection.execute(
+            text(f"UPDATE mes.packing_member SET packed_qty=:q WHERE {_S} AND id=:id"),
+            {**_s(scoped), "q": amount, "id": existing["id"]},
+        )
+    else:
+        connection.execute(
+            text(
+                "INSERT INTO mes.packing_member (workspace_id, generation_id, packing_unit_id, "
+                "lot_id, packed_qty) VALUES (:w, :g, :box, :lot, :q)"
+            ),
+            {**_s(scoped), "box": box_id, "lot": lot_id, "q": amount},
+        )
+    return _units(connection, scoped, box_id)[0], "packing_unit", box_id
 
 
 def close_unit(context: AuthContext, unit_id: int, key: str):
@@ -378,41 +377,51 @@ def set_parent(context: AuthContext, box_id: int, pallet_id: int | None, key: st
 
 def receive(context: AuthContext, pallet_id: int, key: str):
     """TX-11 완제품 입고: 닫힌 PALLET(하위 BOX 모두 closed)만. PALLET closed → received."""
-
-    def run(connection, scoped):
-        pallet = _lock_units(connection, scoped, [pallet_id])[pallet_id]
-        if pallet["packing_kind"] != "PALLET":
-            raise _conflict("입고는 PALLET 단위로만 합니다.", "NOT_A_PALLET")
-        if pallet["status"] != "closed":
-            reason = (
-                "ALREADY_RECEIVED"
-                if pallet["status"] in ("received", "shipped")
-                else "UNIT_OPEN"
-            )
-            raise _conflict("닫힌 PALLET만 입고할 수 있습니다(재입고 불가).", reason)
-        current = _units(connection, scoped, pallet_id)[0]
-        boxes = _lock_units(connection, scoped, current["childIds"])
-        if not boxes or any(b["status"] != "closed" for b in boxes.values()):
-            raise _conflict("모든 BOX가 닫혀야 입고합니다.", "BOX_OPEN")
-        connection.execute(
-            text(
-                "INSERT INTO mes.finished_goods_receipt (workspace_id, generation_id, "
-                "packing_unit_id, received_at) VALUES (:w, :g, :p, clock_timestamp())"
-            ),
-            {**_s(scoped), "p": pallet_id},
-        )
-        connection.execute(
-            text(
-                f"UPDATE mes.packing_unit SET status='received' WHERE {_S} AND id=:id"
-            ),
-            {**_s(scoped), "id": pallet_id},
-        )
-        return (
-            _units(connection, scoped, pallet_id)[0],
-            "finished_goods_receipt",
-            pallet_id,
-        )
-
     return _action(
-        context, "mes.finished_goods_receipt.create", key, {"id": pallet_id}, run, 201
+        context,
+        "mes.finished_goods_receipt.create",
+        key,
+        {"id": pallet_id},
+        lambda c, s: apply_receive(c, s, pallet_id),
+        201,
+    )
+
+
+def apply_receive(connection, scoped, pallet_id: int, pop_ref=None):
+    """완제품 입고의 규칙과 쓰기. 화면도 POP 가져오기도 이 함수 하나를 쓴다."""
+    pallet = _lock_units(connection, scoped, [pallet_id])[pallet_id]
+    if pallet["packing_kind"] != "PALLET":
+        raise _conflict("입고는 PALLET 단위로만 합니다.", "NOT_A_PALLET")
+    if pallet["status"] != "closed":
+        reason = (
+            "ALREADY_RECEIVED"
+            if pallet["status"] in ("received", "shipped")
+            else "UNIT_OPEN"
+        )
+        raise _conflict("닫힌 PALLET만 입고할 수 있습니다(재입고 불가).", reason)
+    current = _units(connection, scoped, pallet_id)[0]
+    boxes = _lock_units(connection, scoped, current["childIds"])
+    if not boxes or any(b["status"] != "closed" for b in boxes.values()):
+        raise _conflict("모든 BOX가 닫혀야 입고합니다.", "BOX_OPEN")
+    connection.execute(
+        text(
+            "INSERT INTO mes.finished_goods_receipt (workspace_id, generation_id, "
+            "packing_unit_id, received_at, source, pop_entry_ref) "
+            "VALUES (:w, :g, :p, clock_timestamp(), :source, :pop)"
+        ),
+        {
+            **_s(scoped),
+            "p": pallet_id,
+            "source": "MANUAL" if pop_ref is None else "POP",
+            "pop": pop_ref,
+        },
+    )
+    connection.execute(
+        text(f"UPDATE mes.packing_unit SET status='received' WHERE {_S} AND id=:id"),
+        {**_s(scoped), "id": pallet_id},
+    )
+    return (
+        _units(connection, scoped, pallet_id)[0],
+        "finished_goods_receipt",
+        pallet_id,
     )

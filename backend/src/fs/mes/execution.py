@@ -216,200 +216,197 @@ def _lock_lot(connection, scoped, lot_id: int) -> dict[str, Any]:
 
 def start(context: AuthContext, lot_id: int, values: dict[str, Any], key: str):
     """TX-01 공정 시작. 다음 단계만, 허용·활성 설비만, 같은 설비에 미종료 실행이 없을 때만."""
-
-    def run(connection, scoped):
-        lot = _lock_lot(connection, scoped, lot_id)
-        if (
-            lot["orderStatus"] not in ("released", "in_progress")
-            or lot["status"] == "completed"
-        ):
-            raise _conflict(
-                "발행되어 진행 중인 LOT만 공정을 시작할 수 있습니다.",
-                "LOT_NOT_STARTABLE",
-            )
-        steps = _steps(connection, scoped, lot)
-        step = _next_step(lot, steps)
-        if step is None:
-            raise _conflict(
-                "진행 중인 공정이 끝나야 다음 공정을 시작할 수 있습니다.",
-                "STEP_RUNNING",
-            )
-        if values["route_step_id"] != step["routeStepId"]:
-            raise _conflict(
-                f"경로 순서대로만 시작합니다. 다음 공정은 {step['sequenceNo']}번째입니다.",
-                "OUT_OF_ORDER",
-                nextRouteStepId=step["routeStepId"],
-            )
-        equipment = repo.get_row(
-            connection, scoped, repo.EQUIPMENT, values["equipment_id"]
-        )
-        if equipment is None or not equipment["isActive"]:
-            raise _field("equipmentId", "사용 중인 설비만 고를 수 있습니다.")
-        process = repo.get_row(connection, scoped, repo.PROCESS, step["processId"])
-        if not process["isActive"]:
-            raise _conflict(
-                "사용 안 함인 공정은 실행할 수 없습니다.", "PROCESS_INACTIVE"
-            )
-        allowed = repo.process_link_ids(connection, scoped, "equipment").get(
-            step["processId"], []
-        )
-        if equipment["id"] not in allowed:
-            raise _field("equipmentId", "이 공정에 허용된 설비가 아닙니다.")
-        # 설비 동시 점유 금지(M-G07): 공간 잠금으로 직렬화된 상태에서 미종료 실행을 확인한다.
-        busy = connection.execute(
-            text(
-                "SELECT t.lot_no FROM mes.operation_execution e JOIN mes.lot t "
-                "ON t.workspace_id=e.workspace_id AND t.generation_id=e.generation_id "
-                "AND t.id=e.lot_id "
-                "WHERE e.workspace_id=:w AND e.generation_id=:g "
-                "AND e.equipment_id=:eq AND e.ended_at IS NULL"
-            ),
-            {**_s(scoped), "eq": equipment["id"]},
-        ).scalar()
-        if busy:
-            raise _conflict(
-                f"설비가 {busy} 공정을 실행 중입니다. 끝난 뒤에 시작하세요.",
-                "EQUIPMENT_BUSY",
-                lotNo=busy,
-            )
-        if lot["status"] == "ready":
-            # 첫 공정 시작: 지시 released → in_progress, LOT ready → in_progress (같은 트랜잭션)
-            connection.execute(
-                text(
-                    f"UPDATE mes.work_order SET status='in_progress', started_at=clock_timestamp() "
-                    f"WHERE {_S} AND id=:id"
-                ),
-                {**_s(scoped), "id": lot["workOrderId"]},
-            )
-            connection.execute(
-                text(f"UPDATE mes.lot SET status='in_progress' WHERE {_S} AND id=:id"),
-                {**_s(scoped), "id": lot_id},
-            )
-        execution_id = connection.execute(
-            text(
-                "INSERT INTO mes.operation_execution (workspace_id, generation_id, lot_id, "
-                "route_version_id, route_step_id, equipment_id, unit, started_at) "
-                "VALUES (:w, :g, :lot, :route, :step, :eq, :unit, clock_timestamp()) RETURNING id"
-            ),
-            {
-                **_s(scoped),
-                "lot": lot_id,
-                "route": lot["routeVersionId"],
-                "step": step["routeStepId"],
-                "eq": equipment["id"],
-                "unit": lot["unit"],
-            },
-        ).scalar_one()
-        return _detail(connection, scoped, lot_id), "operation_execution", execution_id
-
     return _action(
         context,
         "mes.operation_execution.start",
         key,
         {"lotId": lot_id, **values},
-        run,
+        lambda c, s: apply_start(c, s, lot_id, values),
         201,
     )
+
+
+def apply_start(connection, scoped, lot_id: int, values, pop_ref=None):
+    """공정 시작의 규칙과 쓰기. 화면도 POP 가져오기도 이 함수 하나를 쓴다."""
+    lot = _lock_lot(connection, scoped, lot_id)
+    if (
+        lot["orderStatus"] not in ("released", "in_progress")
+        or lot["status"] == "completed"
+    ):
+        raise _conflict(
+            "발행되어 진행 중인 LOT만 공정을 시작할 수 있습니다.",
+            "LOT_NOT_STARTABLE",
+        )
+    steps = _steps(connection, scoped, lot)
+    step = _next_step(lot, steps)
+    if step is None:
+        raise _conflict(
+            "진행 중인 공정이 끝나야 다음 공정을 시작할 수 있습니다.",
+            "STEP_RUNNING",
+        )
+    if values["route_step_id"] != step["routeStepId"]:
+        raise _conflict(
+            f"경로 순서대로만 시작합니다. 다음 공정은 {step['sequenceNo']}번째입니다.",
+            "OUT_OF_ORDER",
+            nextRouteStepId=step["routeStepId"],
+        )
+    equipment = repo.get_row(connection, scoped, repo.EQUIPMENT, values["equipment_id"])
+    if equipment is None or not equipment["isActive"]:
+        raise _field("equipmentId", "사용 중인 설비만 고를 수 있습니다.")
+    process = repo.get_row(connection, scoped, repo.PROCESS, step["processId"])
+    if not process["isActive"]:
+        raise _conflict("사용 안 함인 공정은 실행할 수 없습니다.", "PROCESS_INACTIVE")
+    allowed = repo.process_link_ids(connection, scoped, "equipment").get(
+        step["processId"], []
+    )
+    if equipment["id"] not in allowed:
+        raise _field("equipmentId", "이 공정에 허용된 설비가 아닙니다.")
+    # 설비 동시 점유 금지(M-G07): 공간 잠금으로 직렬화된 상태에서 미종료 실행을 확인한다.
+    busy = connection.execute(
+        text(
+            "SELECT t.lot_no FROM mes.operation_execution e JOIN mes.lot t "
+            "ON t.workspace_id=e.workspace_id AND t.generation_id=e.generation_id "
+            "AND t.id=e.lot_id "
+            "WHERE e.workspace_id=:w AND e.generation_id=:g "
+            "AND e.equipment_id=:eq AND e.ended_at IS NULL"
+        ),
+        {**_s(scoped), "eq": equipment["id"]},
+    ).scalar()
+    if busy:
+        raise _conflict(
+            f"설비가 {busy} 공정을 실행 중입니다. 끝난 뒤에 시작하세요.",
+            "EQUIPMENT_BUSY",
+            lotNo=busy,
+        )
+    if lot["status"] == "ready":
+        # 첫 공정 시작: 지시 released → in_progress, LOT ready → in_progress (같은 트랜잭션)
+        connection.execute(
+            text(
+                f"UPDATE mes.work_order SET status='in_progress', started_at=clock_timestamp() "
+                f"WHERE {_S} AND id=:id"
+            ),
+            {**_s(scoped), "id": lot["workOrderId"]},
+        )
+        connection.execute(
+            text(f"UPDATE mes.lot SET status='in_progress' WHERE {_S} AND id=:id"),
+            {**_s(scoped), "id": lot_id},
+        )
+    execution_id = connection.execute(
+        text(
+            "INSERT INTO mes.operation_execution (workspace_id, generation_id, lot_id, "
+            "route_version_id, route_step_id, equipment_id, unit, started_at, source, "
+            "pop_entry_ref) VALUES (:w, :g, :lot, :route, :step, :eq, :unit, "
+            "clock_timestamp(), :source, :pop) RETURNING id"
+        ),
+        {
+            **_s(scoped),
+            "lot": lot_id,
+            "route": lot["routeVersionId"],
+            "step": step["routeStepId"],
+            "eq": equipment["id"],
+            "unit": lot["unit"],
+            "source": "MANUAL" if pop_ref is None else "POP",
+            "pop": pop_ref,
+        },
+    ).scalar_one()
+    return _detail(connection, scoped, lot_id), "operation_execution", execution_id
 
 
 def confirm_result(
     context: AuthContext, execution_id: int, values: dict[str, Any], key: str
 ):
     """TX-02 공정 완료 = 실적 확정. 투입은 서버가 정하고 양품 + 불량 = 투입이어야 한다."""
-
-    def run(connection, scoped):
-        lot_id = connection.execute(
-            text(f"SELECT lot_id FROM mes.operation_execution WHERE {_S} AND id=:id"),
-            {**_s(scoped), "id": execution_id},
-        ).scalar()
-        if lot_id is None:
-            raise _not_found("공정 실행")
-        lot = _lock_lot(connection, scoped, lot_id)
-        execution = (
-            connection.execute(
-                text(
-                    f"SELECT id, route_step_id, status FROM mes.operation_execution "
-                    f"WHERE {_S} AND id=:id FOR UPDATE"
-                ),
-                {**_s(scoped), "id": execution_id},
-            )
-            .mappings()
-            .one()
-        )
-        if execution["status"] != "running":
-            raise _conflict("이미 실적을 확정한 공정입니다.", "ALREADY_COMPLETED")
-        steps = _steps(connection, scoped, lot)
-        index = next(
-            i
-            for i, s in enumerate(steps)
-            if s["routeStepId"] == execution["route_step_id"]
-        )
-        input_qty = Decimal(
-            lot["planQty"] if index == 0 else steps[index - 1]["goodQty"]
-        )
-        good, defect = Decimal(values["good_qty"]), Decimal(values["defect_qty"])
-        if lot["unit"] == "EA" and (
-            good != good.to_integral_value() or defect != defect.to_integral_value()
-        ):
-            raise _field("goodQty", "EA 수량은 정수입니다.")
-        if good + defect != input_qty:
-            raise _field(
-                "goodQty",
-                f"양품 + 불량은 투입 수량 {input_qty.normalize():f}과 같아야 합니다.",
-            )
-        reason = (values.get("defect_reason") or "").strip() or None
-        if defect > 0 and reason is None:
-            raise _field("defectReason", "불량이 있으면 사유를 입력하세요.")
-        connection.execute(
-            text(
-                "INSERT INTO mes.operation_result (workspace_id, generation_id, execution_id, "
-                "input_qty, output_qty, good_qty, defect_qty, unit, defect_reason, confirmed_at) "
-                "VALUES (:w, :g, :e, :input, :input, :good, :defect, :unit, :reason, clock_timestamp())"
-            ),
-            {
-                **_s(scoped),
-                "e": execution_id,
-                "input": input_qty,
-                "good": good,
-                "defect": defect,
-                "unit": lot["unit"],
-                "reason": reason,
-            },
-        )
-        connection.execute(
-            text(
-                f"UPDATE mes.operation_execution SET status='completed', ended_at=clock_timestamp() "
-                f"WHERE {_S} AND id=:id"
-            ),
-            {**_s(scoped), "id": execution_id},
-        )
-        # 마지막 공정이면 정상 완료, 중간 공정 양품이 0이면 후행 공정 없이 전량 불량 종결(FS-006)
-        last = index == len(steps) - 1
-        if last or good == 0:
-            reason_code = "all_defective" if good == 0 else "normal"
-            connection.execute(
-                text(
-                    f"UPDATE mes.lot SET status='completed', completion_reason=:r "
-                    f"WHERE {_S} AND id=:id"
-                ),
-                {**_s(scoped), "r": reason_code, "id": lot_id},
-            )
-            connection.execute(
-                text(
-                    f"UPDATE mes.work_order SET status='completed', completed_at=clock_timestamp(), "
-                    f"completion_reason=:r WHERE {_S} AND id=:id"
-                ),
-                {**_s(scoped), "r": reason_code, "id": lot["workOrderId"]},
-            )
-        return _detail(connection, scoped, lot_id), "operation_result", execution_id
-
     return _action(
         context,
         "mes.operation_result.confirm",
         key,
         {"id": execution_id, **values},
-        run,
+        lambda c, s: apply_result(c, s, execution_id, values),
     )
+
+
+def apply_result(connection, scoped, execution_id: int, values):
+    """공정 완료(실적 확정)의 규칙과 쓰기. 화면도 POP 가져오기도 이 함수 하나를 쓴다."""
+    lot_id = connection.execute(
+        text(f"SELECT lot_id FROM mes.operation_execution WHERE {_S} AND id=:id"),
+        {**_s(scoped), "id": execution_id},
+    ).scalar()
+    if lot_id is None:
+        raise _not_found("공정 실행")
+    lot = _lock_lot(connection, scoped, lot_id)
+    execution = (
+        connection.execute(
+            text(
+                f"SELECT id, route_step_id, status FROM mes.operation_execution "
+                f"WHERE {_S} AND id=:id FOR UPDATE"
+            ),
+            {**_s(scoped), "id": execution_id},
+        )
+        .mappings()
+        .one()
+    )
+    if execution["status"] != "running":
+        raise _conflict("이미 실적을 확정한 공정입니다.", "ALREADY_COMPLETED")
+    steps = _steps(connection, scoped, lot)
+    index = next(
+        i for i, s in enumerate(steps) if s["routeStepId"] == execution["route_step_id"]
+    )
+    input_qty = Decimal(lot["planQty"] if index == 0 else steps[index - 1]["goodQty"])
+    good, defect = Decimal(values["good_qty"]), Decimal(values["defect_qty"])
+    if lot["unit"] == "EA" and (
+        good != good.to_integral_value() or defect != defect.to_integral_value()
+    ):
+        raise _field("goodQty", "EA 수량은 정수입니다.")
+    if good + defect != input_qty:
+        raise _field(
+            "goodQty",
+            f"양품 + 불량은 투입 수량 {input_qty.normalize():f}과 같아야 합니다.",
+        )
+    reason = (values.get("defect_reason") or "").strip() or None
+    if defect > 0 and reason is None:
+        raise _field("defectReason", "불량이 있으면 사유를 입력하세요.")
+    connection.execute(
+        text(
+            "INSERT INTO mes.operation_result (workspace_id, generation_id, execution_id, "
+            "input_qty, output_qty, good_qty, defect_qty, unit, defect_reason, confirmed_at) "
+            "VALUES (:w, :g, :e, :input, :input, :good, :defect, :unit, :reason, clock_timestamp())"
+        ),
+        {
+            **_s(scoped),
+            "e": execution_id,
+            "input": input_qty,
+            "good": good,
+            "defect": defect,
+            "unit": lot["unit"],
+            "reason": reason,
+        },
+    )
+    connection.execute(
+        text(
+            f"UPDATE mes.operation_execution SET status='completed', ended_at=clock_timestamp() "
+            f"WHERE {_S} AND id=:id"
+        ),
+        {**_s(scoped), "id": execution_id},
+    )
+    # 마지막 공정이면 정상 완료, 중간 공정 양품이 0이면 후행 공정 없이 전량 불량 종결(FS-006)
+    last = index == len(steps) - 1
+    if last or good == 0:
+        reason_code = "all_defective" if good == 0 else "normal"
+        connection.execute(
+            text(
+                f"UPDATE mes.lot SET status='completed', completion_reason=:r "
+                f"WHERE {_S} AND id=:id"
+            ),
+            {**_s(scoped), "r": reason_code, "id": lot_id},
+        )
+        connection.execute(
+            text(
+                f"UPDATE mes.work_order SET status='completed', completed_at=clock_timestamp(), "
+                f"completion_reason=:r WHERE {_S} AND id=:id"
+            ),
+            {**_s(scoped), "r": reason_code, "id": lot["workOrderId"]},
+        )
+    return _detail(connection, scoped, lot_id), "operation_result", execution_id
 
 
 def _detail(connection, scoped, lot_id: int) -> dict[str, Any]:
@@ -556,93 +553,91 @@ def _running_execution(connection, scoped, execution_id: int) -> dict[str, Any]:
 def add_issue(
     context: AuthContext, execution_id: int, values: dict[str, Any], key: str
 ):
-    def run(connection, scoped):
-        lot = _running_execution(connection, scoped, execution_id)
-        material = repo.get_row(
-            connection, scoped, repo.ITEM, values["material_item_id"]
-        )
-        if material is None:
-            raise _field("materialItemId", "유효하지 않은 품목입니다.")
-        conversions = repo.list_rows(
-            connection, scoped, repo.CONVERSION, {"item_id": material["id"]}
-        )
-        units = {material["baseUnit"], *(c["fromUnit"] for c in conversions)}
-        if values["unit"] not in units:
-            raise _field(
-                "unit", f"단위는 {', '.join(sorted(units))} 중 하나여야 합니다."
-            )
-        if Decimal(values["issued_qty"]) <= 0:
-            raise _field("issuedQty", "투입 수량은 0보다 커야 합니다.")
-        material_lot = values.get("material_lot_id")
-        if material_lot is not None:
-            source = connection.execute(
-                text(
-                    "SELECT o.item_id, t.status FROM mes.lot t JOIN mes.work_order o "
-                    "ON o.workspace_id=t.workspace_id AND o.generation_id=t.generation_id "
-                    "AND o.id=t.work_order_id WHERE t.workspace_id=:w AND t.generation_id=:g "
-                    "AND t.id=:id"
-                ),
-                {**_s(scoped), "id": material_lot},
-            ).first()
-            if source is None or source.item_id != material["id"]:
-                raise _field(
-                    "materialLotId", "투입 자재와 같은 품목의 LOT만 지정합니다."
-                )
-            if source.status != "completed":
-                raise _field("materialLotId", "생산이 끝난 LOT만 자재로 투입합니다.")
-        # LOT 미지정(NULL)은 UNIQUE가 중복을 못 막는다 → 같은 실행·자재·LOT 조합을 서비스에서 검사
-        duplicate = connection.execute(
-            text(
-                f"SELECT 1 FROM mes.material_issue WHERE {_S} AND execution_id=:e "
-                "AND material_item_id=:m AND material_lot_id IS NOT DISTINCT FROM :l"
-            ),
-            {**_s(scoped), "e": execution_id, "m": material["id"], "l": material_lot},
-        ).first()
-        if duplicate:
-            raise _conflict(
-                "이 공정에 같은 자재(같은 LOT)의 투입 기록이 이미 있습니다. 기존 기록을 지우고 다시 입력하세요.",
-                "DUPLICATE_ISSUE",
-            )
-        in_bom = lot["bomVersionId"] is not None and repo.exists_where(
-            connection,
-            scoped,
-            "mes.bom_line",
-            {"bom_version_id": lot["bomVersionId"], "material_item_id": material["id"]},
-        )
-        issue_id = connection.execute(
-            text(
-                "INSERT INTO mes.material_issue (workspace_id, generation_id, execution_id, "
-                "material_item_id, material_lot_id, bom_version_id, issued_qty, unit, issued_at) "
-                "VALUES (:w, :g, :e, :m, :l, :bom, :qty, :unit, clock_timestamp()) RETURNING id"
-            ),
-            {
-                **_s(scoped),
-                "e": execution_id,
-                "m": material["id"],
-                "l": material_lot,
-                # 이론 소요량과 비교할 근거: BOM에 있는 자재일 때만 지시의 BOM 버전을 남긴다
-                "bom": lot["bomVersionId"] if in_bom else None,
-                "qty": values["issued_qty"],
-                "unit": values["unit"],
-            },
-        ).scalar_one()
-        row = (
-            connection.execute(
-                text(ISSUE_SQL + " AND m.id=:id"), {**_s(scoped), "id": issue_id}
-            )
-            .mappings()
-            .one()
-        )
-        return repo.row_dict(row), "material_issue", issue_id
-
     return _action(
         context,
         "mes.material_issue.create",
         key,
         {"executionId": execution_id, **values},
-        run,
+        lambda c, s: apply_issue(c, s, execution_id, values),
         201,
     )
+
+
+def apply_issue(connection, scoped, execution_id: int, values, pop_ref=None):
+    """자재 투입의 규칙과 쓰기. 화면도 POP 가져오기도 이 함수 하나를 쓴다."""
+    lot = _running_execution(connection, scoped, execution_id)
+    material = repo.get_row(connection, scoped, repo.ITEM, values["material_item_id"])
+    if material is None:
+        raise _field("materialItemId", "유효하지 않은 품목입니다.")
+    conversions = repo.list_rows(
+        connection, scoped, repo.CONVERSION, {"item_id": material["id"]}
+    )
+    units = {material["baseUnit"], *(c["fromUnit"] for c in conversions)}
+    if values["unit"] not in units:
+        raise _field("unit", f"단위는 {', '.join(sorted(units))} 중 하나여야 합니다.")
+    if Decimal(values["issued_qty"]) <= 0:
+        raise _field("issuedQty", "투입 수량은 0보다 커야 합니다.")
+    material_lot = values.get("material_lot_id")
+    if material_lot is not None:
+        source = connection.execute(
+            text(
+                "SELECT o.item_id, t.status FROM mes.lot t JOIN mes.work_order o "
+                "ON o.workspace_id=t.workspace_id AND o.generation_id=t.generation_id "
+                "AND o.id=t.work_order_id WHERE t.workspace_id=:w AND t.generation_id=:g "
+                "AND t.id=:id"
+            ),
+            {**_s(scoped), "id": material_lot},
+        ).first()
+        if source is None or source.item_id != material["id"]:
+            raise _field("materialLotId", "투입 자재와 같은 품목의 LOT만 지정합니다.")
+        if source.status != "completed":
+            raise _field("materialLotId", "생산이 끝난 LOT만 자재로 투입합니다.")
+    # LOT 미지정(NULL)은 UNIQUE가 중복을 못 막는다 → 같은 실행·자재·LOT 조합을 서비스에서 검사
+    duplicate = connection.execute(
+        text(
+            f"SELECT 1 FROM mes.material_issue WHERE {_S} AND execution_id=:e "
+            "AND material_item_id=:m AND material_lot_id IS NOT DISTINCT FROM :l"
+        ),
+        {**_s(scoped), "e": execution_id, "m": material["id"], "l": material_lot},
+    ).first()
+    if duplicate:
+        raise _conflict(
+            "이 공정에 같은 자재(같은 LOT)의 투입 기록이 이미 있습니다. 기존 기록을 지우고 다시 입력하세요.",
+            "DUPLICATE_ISSUE",
+        )
+    in_bom = lot["bomVersionId"] is not None and repo.exists_where(
+        connection,
+        scoped,
+        "mes.bom_line",
+        {"bom_version_id": lot["bomVersionId"], "material_item_id": material["id"]},
+    )
+    issue_id = connection.execute(
+        text(
+            "INSERT INTO mes.material_issue (workspace_id, generation_id, execution_id, "
+            "material_item_id, material_lot_id, bom_version_id, issued_qty, unit, issued_at, "
+            "source) VALUES (:w, :g, :e, :m, :l, :bom, :qty, :unit, clock_timestamp(), "
+            ":source) RETURNING id"
+        ),
+        {
+            **_s(scoped),
+            "e": execution_id,
+            "m": material["id"],
+            "l": material_lot,
+            # 이론 소요량과 비교할 근거: BOM에 있는 자재일 때만 지시의 BOM 버전을 남긴다
+            "bom": lot["bomVersionId"] if in_bom else None,
+            "qty": values["issued_qty"],
+            "unit": values["unit"],
+            "source": "MANUAL" if pop_ref is None else "POP",
+        },
+    ).scalar_one()
+    row = (
+        connection.execute(
+            text(ISSUE_SQL + " AND m.id=:id"), {**_s(scoped), "id": issue_id}
+        )
+        .mappings()
+        .one()
+    )
+    return repo.row_dict(row), "material_issue", issue_id
 
 
 def delete_issue(

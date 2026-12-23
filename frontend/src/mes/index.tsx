@@ -21,6 +21,7 @@ import { Materials } from "./Materials";
 import { Results } from "./Results";
 import { Packing } from "./Packing";
 import { Receipts } from "./Receipts";
+import { PopImports } from "./PopImports";
 
 export default function MesRoutes() {
   return (
@@ -34,6 +35,7 @@ export default function MesRoutes() {
         <Route path="executions" element={<Executions />} />
         <Route path="material-issues" element={<Materials />} />
         <Route path="results" element={<Results />} />
+        <Route path="pop-imports" element={<PopImports />} />
         <Route path="packing" element={<Packing />} />
         <Route path="receipts" element={<Receipts />} />
         <Route path="sites" element={<Sites />} />

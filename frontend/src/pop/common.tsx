@@ -68,3 +68,80 @@ export function ModuleOff() {
     />
   );
 }
+
+export type EntryKind =
+  | "ARRIVE"
+  | "START"
+  | "COMPLETE"
+  | "ISSUE"
+  | "PACK"
+  | "RECEIVE"
+  | "DOWNTIME"
+  | "INSPECT";
+
+export type PlanStep = {
+  sequenceNo: number;
+  processName: string | null;
+  inputQty: string | null;
+};
+export type InspectionItem = {
+  seq: number;
+  name: string;
+  method: "RANGE" | "PASS_FAIL";
+  lowerLimit: string | null;
+  upperLimit: string | null;
+  unit: string | null;
+};
+export type Plan = {
+  found: boolean;
+  lotNo?: string;
+  unit?: string;
+  running?: PlanStep | null;
+  next?: PlanStep | null;
+  inspectionItems?: InspectionItem[];
+};
+export type ScanResult = {
+  barcode: string;
+  targetKind: string;
+  result: "OK" | "WARN" | "REJECT";
+  message: string | null;
+  code: string | null;
+  label: string | null;
+  state: string | null;
+  allowed: EntryKind[];
+  plan: Plan | null;
+};
+export type Code = { code: string; name: string };
+export type Lookups = {
+  equipments: Code[];
+  defectCodes: Code[];
+  reasonCodes: Code[];
+};
+export type ImportResult = {
+  result: "APPLIED" | "REJECTED";
+  rejectReason: string | null;
+  importedAt: string;
+};
+export type Entry = {
+  id: number;
+  entryNo: string;
+  entryKind: EntryKind;
+  confirmedAt: string;
+  lotNo: string | null;
+  packingNo: string | null;
+  qty: string | null;
+  goodQty: string | null;
+  defectQty: string | null;
+  importResult?: ImportResult | null;
+};
+
+export const ENTRY_LABEL: Record<EntryKind, string> = {
+  ARRIVE: "공정 입고",
+  START: "작업 시작",
+  COMPLETE: "작업 완료",
+  ISSUE: "자재 투입",
+  PACK: "패킹",
+  RECEIVE: "완제품 입고",
+  DOWNTIME: "비가동",
+  INSPECT: "공정 검사",
+};

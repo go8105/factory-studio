@@ -718,20 +718,21 @@ def subcontract_results(
 # POP는 스캔할 때마다 이 함수로 **바코드가 무엇인지** 묻고, 그 답을 스캔 원장에 스냅샷으로 남긴다.
 # MES는 여기서 읽기만 한다 — 반영은 POP 확정 입력을 가져갈 때(지연 가져오기) 따로 한다.
 _POP_TARGETS = (
-    # (종류, 표, 코드 칸, 사람이 읽을 이름, 상태 칸)
-    ("LOT", "mes.lot", "lot_no", "lot_no", "status"),
-    ("PACKING", "mes.packing_unit", "packing_no", "packing_no", "status"),
-    ("WORK_ORDER", "mes.work_order", "order_no", "order_no", "status"),
-    ("WORKER", "mes.worker", "code", "name", "is_active"),
-    ("EQUIPMENT", "mes.equipment", "equipment_code", "name", "is_active"),
+    # (종류, 표, 코드 칸, 사람이 읽을 이름, 상태 칸, 종류를 행에서 읽을 칸)
+    ("LOT", "mes.lot", "lot_no", "lot_no", "status", None),
+    # 박스와 팔레트는 한 표에 있지만 현장에서는 다른 물건이다 — 행에서 종류를 읽는다.
+    ("BOX", "mes.packing_unit", "packing_no", "packing_no", "status", "packing_kind"),
+    ("WORK_ORDER", "mes.work_order", "order_no", "order_no", "status", None),
+    ("WORKER", "mes.worker", "code", "name", "is_active", None),
+    ("EQUIPMENT", "mes.equipment", "equipment_code", "name", "is_active", None),
 )
 # 상태가 허락하는 다음 동작. 여기 없는 상태는 "할 수 있는 것이 없다"이고, 그것도 답이다.
 _POP_ALLOWED: dict[tuple[str, str], tuple[str, ...]] = {
     ("LOT", "ready"): ("ARRIVE", "START"),
     ("LOT", "in_progress"): ("ISSUE", "COMPLETE", "INSPECT", "DOWNTIME"),
     ("LOT", "completed"): ("PACK",),
-    ("PACKING", "open"): ("PACK",),
-    ("PACKING", "closed"): ("RECEIVE",),
+    ("BOX", "open"): ("PACK",),
+    ("PALLET", "closed"): ("RECEIVE",),
     ("WORK_ORDER", "released"): ("ARRIVE", "START"),
     ("WORK_ORDER", "in_progress"): ("ARRIVE", "START", "COMPLETE"),
     ("WORKER", "true"): (),
@@ -750,11 +751,12 @@ def pop_context(
     if not _enabled(connection, scoped):
         return None
     params = {"w": scoped.workspace_id, "g": scoped.generation_id, "code": barcode}
-    for kind, table, column, label, state in _POP_TARGETS:
+    for kind, table, column, label, state, kind_column in _POP_TARGETS:
         row = (
             connection.execute(
                 text(
-                    f"SELECT {column} code, {label} label, {state} state FROM {table} "
+                    f"SELECT {column} code, {label} label, {state} state, "
+                    f"{kind_column or 'NULL'} row_kind FROM {table} "
                     "WHERE workspace_id=:w AND generation_id=:g AND "
                     f"{column}=:code"
                 ),
@@ -765,6 +767,7 @@ def pop_context(
         )
         if row is None:
             continue
+        kind = row["row_kind"] or kind
         state_text = (
             str(row["state"]).lower()
             if isinstance(row["state"], bool)
@@ -818,4 +821,120 @@ def pop_results(
             "importedAt": r["imported_at"].isoformat(),
         }
         for r in rows
+    }
+
+
+def pop_codes(
+    connection: Connection, scoped: AuthContext
+) -> dict[str, list[dict[str, str]]] | None:
+    """현장 단말이 고를 수 있는 MES 코드(설비·불량·비가동 사유). MES 꺼짐이면 None.
+
+    단말은 바코드를 찍지만 **불량 코드와 비가동 사유에는 바코드가 없다** — 큰 버튼으로 고른다.
+    그 목록이 여기다. POP가 mes 표를 직접 읽지 않게 하려고 인터페이스로 낸다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    params = {"w": scoped.workspace_id, "g": scoped.generation_id}
+
+    def rows(sql: str) -> list[dict[str, str]]:
+        return [
+            {"code": r["code"], "name": r["name"]}
+            for r in connection.execute(text(sql), params).mappings()
+        ]
+
+    return {
+        "equipments": rows(
+            "SELECT equipment_code code, name FROM mes.equipment "
+            "WHERE workspace_id=:w AND generation_id=:g AND is_active ORDER BY equipment_code"
+        ),
+        "defectCodes": rows(
+            "SELECT code, name FROM mes.defect_code "
+            "WHERE workspace_id=:w AND generation_id=:g AND is_active ORDER BY code"
+        ),
+        "reasonCodes": rows(
+            "SELECT code, name FROM mes.reason_code "
+            "WHERE workspace_id=:w AND generation_id=:g AND is_active "
+            "AND category='DOWNTIME' ORDER BY code"
+        ),
+    }
+
+
+def pop_plan(
+    connection: Connection, scoped: AuthContext, lot_no: str
+) -> dict[str, Any] | None:
+    """스캔한 LOT의 다음 공정·진행 공정·투입 수량·검사 항목. MES 꺼짐이면 None.
+
+    현장이 완료 수량을 **맞혀야 하는 상황을 없애려고** 있다. MES는 양품 + 불량 = 투입 수량일
+    때만 실적을 받으므로, 그 투입 수량을 미리 보여 준다. 공정 단계 계산은 M-05 코드를 그대로
+    쓴다 — 규칙을 두 곳에 적으면 언젠가 갈라진다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    from fs.mes import execution  # 순환 import를 피해 호출할 때 가져온다
+    from fs.mes import repository as repo
+
+    params = {"w": scoped.workspace_id, "g": scoped.generation_id, "code": lot_no}
+    row = (
+        connection.execute(text(execution.LOT_SQL + " AND t.lot_no=:code"), params)
+        .mappings()
+        .first()
+    )
+    if row is None:
+        return {"found": False, "lotNo": lot_no}
+    lot = repo.row_dict(row)
+    steps = execution._steps(connection, scoped, lot)
+    running = execution._running_step(lot, steps)
+    following = execution._next_step(lot, steps)
+    names = {
+        r["id"]: r["name"]
+        for r in connection.execute(
+            text(
+                "SELECT id, name FROM mes.process WHERE workspace_id=:w AND generation_id=:g"
+            ),
+            params,
+        ).mappings()
+    }
+
+    def step(found: dict[str, Any] | None) -> dict[str, Any] | None:
+        if found is None:
+            return None
+        return {
+            "sequenceNo": found["sequenceNo"],
+            "processName": names.get(found["processId"]),
+            "inputQty": None if found["inputQty"] is None else str(found["inputQty"]),
+        }
+
+    items: list[dict[str, Any]] = []
+    if running is not None:
+        items = [
+            {
+                "seq": r["seq"],
+                "name": r["name"],
+                "method": r["method"],
+                "lowerLimit": None
+                if r["lower_limit"] is None
+                else str(r["lower_limit"]),
+                "upperLimit": None
+                if r["upper_limit"] is None
+                else str(r["upper_limit"]),
+                "unit": r["unit"],
+            }
+            for r in connection.execute(
+                text(
+                    "SELECT seq, name, method, lower_limit, upper_limit, unit "
+                    "FROM mes.inspection_item WHERE workspace_id=:w AND generation_id=:g "
+                    "AND process_id=:p AND is_active "
+                    "AND (item_id IS NULL OR item_id=:item) ORDER BY seq"
+                ),
+                {**params, "p": running["processId"], "item": lot["itemId"]},
+            ).mappings()
+        ]
+    return {
+        "found": True,
+        "lotNo": lot["lotNo"],
+        "unit": lot["unit"],
+        "status": lot["status"],
+        "running": step(running),
+        "next": step(following),
+        "inspectionItems": items,
     }
