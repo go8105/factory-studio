@@ -23,6 +23,7 @@ from fs.gw.router import router as gw_router
 from fs.hr.router import router as hr_router
 from fs.hr.work_router import router as hr_work_router
 from fs.mes.router import router as mes_router
+from fs.pop.router import router as pop_router
 from fs.qms.router import router as qms_router
 from fs.spc.router import router as spc_router
 from fs.wms.router import router as wms_router
@@ -56,6 +57,9 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         erp_router, prefix="/api/v1/erp", dependencies=[Depends(seed_ready("erp"))]
+    )
+    app.include_router(
+        pop_router, prefix="/api/v1/pop", dependencies=[Depends(seed_ready("pop"))]
     )
     app.include_router(
         qms_router, prefix="/api/v1/qms", dependencies=[Depends(seed_ready("qms"))]
