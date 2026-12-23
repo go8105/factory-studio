@@ -229,7 +229,8 @@ def confirm(context: AuthContext, values: dict[str, Any], key: str):
                 "WITH s AS (SELECT 'PE-' || to_char(clock_timestamp() AT TIME ZONE "
                 "'Asia/Seoul', 'YYYYMMDD') || '-' stem) "
                 "SELECT s.stem || lpad(CAST(count(e.id) + 1 AS text), 4, '0') FROM s "
-                f"LEFT JOIN pop.entry e ON e.{_S} AND e.entry_no LIKE s.stem || '%' "
+                "LEFT JOIN pop.entry e ON e.workspace_id=:w AND e.generation_id=:g "
+                "AND e.entry_no LIKE s.stem || '%' "
                 "GROUP BY s.stem"
             ),
             _scope(scoped),

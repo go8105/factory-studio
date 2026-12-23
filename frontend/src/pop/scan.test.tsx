@@ -23,7 +23,11 @@ it("작업자가 서 있지 않으면 입력을 받지 않는다", async () => {
 it("거부된 스캔은 사유를 보여 주고 확정 카드를 열지 않는다", async () => {
   mount("/pop/arrive", {
     session: true,
-    scan: { ...scanned, result: "REJECT", message: "등록되지 않은 바코드입니다." },
+    scan: {
+      ...scanned,
+      result: "REJECT",
+      message: "등록되지 않은 바코드입니다.",
+    },
   });
   const box = await screen.findByLabelText("LOT 라벨");
   fireEvent.change(box, { target: { value: "NOPE" } });
@@ -44,7 +48,7 @@ it("완료 화면은 투입 수량을 미리 채운다", async () => {
   await scan("/pop/work");
   expect(await screen.findByLabelText("양품")).toHaveValue("1000");
   expect(screen.getByLabelText("불량")).toHaveValue("0");
-  expect(screen.getByText(/사출 투입 1000/)).toBeVisible();
+  expect(screen.getByText(/사출 투입 1,000/)).toBeVisible();
 });
 
 it("확정은 스캔한 코드를 주 칸에 담아 보낸다", async () => {

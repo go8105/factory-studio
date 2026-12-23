@@ -34,6 +34,11 @@ from fs.pop import interface as pop
 _S = "workspace_id=:w AND generation_id=:g"
 
 
+def _of(alias: str) -> str:
+    """조인 질의의 범위 조건. `{_S}`를 그대로 쓰면 generation_id가 모호해진다(두 번 당했다)."""
+    return f"{alias}.workspace_id=:w AND {alias}.generation_id=:g"
+
+
 def _s(scoped: AuthContext) -> dict[str, int]:
     return {"w": scoped.workspace_id, "g": scoped.generation_id}
 
@@ -114,6 +119,15 @@ def _next_step(connection: Connection, scoped: AuthContext, lot_id: int):
 def _arrive(connection: Connection, scoped: AuthContext, entry) -> int:
     lot_id = _lot_id(connection, scoped, entry["lotNo"])
     step = _next_step(connection, scoped, lot_id)
+    # UK가 막아 주기는 하지만, 그 전에 현장이 읽을 말로 거부한다.
+    if _scalar(
+        connection,
+        scoped,
+        f"SELECT id FROM mes.process_arrival WHERE {_S} AND lot_id=:lot AND route_step_id=:step",
+        lot=lot_id,
+        step=step["routeStepId"],
+    ):
+        raise _reject("이미 이 공정에 입고한 LOT입니다.")
     return connection.execute(
         text(
             "INSERT INTO mes.process_arrival (workspace_id, generation_id, lot_id, "
@@ -206,8 +220,8 @@ def _issue(connection: Connection, scoped: AuthContext, entry) -> int:
                 "JOIN mes.work_order o ON o.workspace_id=t.workspace_id "
                 "AND o.generation_id=t.generation_id AND o.id=t.work_order_id "
                 "JOIN mes.item i ON i.workspace_id=t.workspace_id "
-                f"AND i.generation_id=t.generation_id AND i.id=o.item_id WHERE t.{_S} "
-                "AND t.lot_no=:code"
+                "AND i.generation_id=t.generation_id AND i.id=o.item_id "
+                f"WHERE {_of('t')} AND t.lot_no=:code"
             ),
             {**_s(scoped), "code": entry["barcodeValue"]},
         )
@@ -312,7 +326,8 @@ def _inspect(connection: Connection, scoped: AuthContext, entry) -> int:
                 "AND e.generation_id=i.generation_id "
                 "JOIN mes.route_step s ON s.workspace_id=e.workspace_id "
                 "AND s.generation_id=e.generation_id AND s.id=e.route_step_id "
-                f"WHERE i.{_S} AND e.id=:e AND i.process_id=s.process_id AND i.is_active"
+                f"WHERE {_of('i')} AND e.id=:e AND i.process_id=s.process_id "
+                "AND i.is_active"
             ),
             {**_s(scoped), "e": execution_id},
         ).mappings()
@@ -434,11 +449,14 @@ def _import(connection: Connection, scoped: AuthContext) -> dict[str, int]:
                 target = APPLY[entry["entryKind"]](connection, scoped, entry)
         except ApiError as error:
             result, reason, target = "REJECTED", _reason(error), None
-        except DBAPIError as error:
+        except DBAPIError:
             # 제약에 걸린 것도 거부다. 현장에 SQL을 보여 주지 않는다.
             result, reason, target = (
                 "REJECTED",
-                f"MES 규칙에 맞지 않습니다({type(error.orig).__name__}).",
+                (
+                    "MES 규칙에 맞지 않아 저장하지 못했습니다"
+                    "(이미 있는 기록이거나 값이 범위를 벗어났습니다)."
+                ),
                 None,
             )
         _record(connection, scoped, entry, result, reason, target)

@@ -153,3 +153,59 @@ def test_e_downtime_starts_then_ends_on_the_same_row(standing):
     assert _import(client, created)["applied"] == 2
     rows = _rows(client)
     assert rows[first]["targetId"] == rows[second]["targetId"]
+
+
+def test_f_inspection_values_are_judged_by_mes_limits(standing):
+    """현장은 측정값만 보낸다 — 합격·불합격은 MES 기준값으로 다시 계산한다."""
+    client, created = standing
+    lot = next(
+        row for row in client.get(f"{MES}/lots").json()["data"] if row.get("running")
+    )
+    made = _post(
+        client,
+        created,
+        f"{MES}/inspection-items",
+        {
+            "processId": lot["running"]["processId"],
+            "seq": 1,
+            "name": "외경",
+            "method": "RANGE",
+            "lowerLimit": "9.9",
+            "upperLimit": "10.1",
+            "unit": "mm",
+        },
+    )
+    assert made.status_code == 201, made.text
+    entry = _confirm(
+        client,
+        created,
+        {
+            "entryKind": "INSPECT",
+            "lotNo": lot["lotNo"],
+            "reasonCode": "FIRST",
+            "lines": [{"code": "1", "value": "10.4"}],
+        },
+    )
+    assert _import(client, created)["applied"] == 1
+    row = _rows(client)[entry]
+    assert (row["result"], row["targetId"] is not None) == ("APPLIED", True)
+
+
+def test_g_an_unknown_material_lot_is_named_in_the_reason(standing):
+    """거부 사유는 현장이 읽을 한 줄이어야 한다 — DB 예외 이름을 흘리지 않는다."""
+    client, created = standing
+    lot = next(
+        row for row in client.get(f"{MES}/lots").json()["data"] if row.get("running")
+    )
+    entry = _confirm(
+        client,
+        created,
+        {
+            "entryKind": "ISSUE",
+            "lotNo": lot["lotNo"],
+            "barcodeValue": "NO-SUCH-LOT",
+            "qty": "1",
+        },
+    )
+    _import(client, created)
+    assert "NO-SUCH-LOT" in _rows(client)[entry]["rejectReason"]

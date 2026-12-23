@@ -22,7 +22,12 @@ import { Keypad, ScanField, Station as Shell, useTerminal } from "./terminal";
 type Extra =
   | { kind: "scan"; name: string; label: string }
   | { kind: "qty"; name: string; label: string }
-  | { kind: "pick"; name: string; label: string; from: keyof Lookups | "timing" }
+  | {
+      kind: "pick";
+      name: string;
+      label: string;
+      from: keyof Lookups | "timing";
+    }
   | { kind: "defects" }
   | { kind: "inspect" };
 
@@ -60,7 +65,12 @@ export const SPECS: Record<string, ScanSpec> = {
       {
         kind: "START",
         extras: [
-          { kind: "pick", name: "equipmentCode", label: "설비", from: "equipments" },
+          {
+            kind: "pick",
+            name: "equipmentCode",
+            label: "설비",
+            from: "equipments",
+          },
         ],
       },
       {
@@ -123,7 +133,12 @@ export const SPECS: Record<string, ScanSpec> = {
       {
         kind: "DOWNTIME",
         extras: [
-          { kind: "pick", name: "reasonCode", label: "사유", from: "reasonCodes" },
+          {
+            kind: "pick",
+            name: "reasonCode",
+            label: "사유",
+            from: "reasonCodes",
+          },
         ],
       },
     ],
@@ -148,6 +163,31 @@ export const SPECS: Record<string, ScanSpec> = {
 };
 
 const EMPTY: Lookups = { equipments: [], defectCodes: [], reasonCodes: [] };
+const qty = (value: string) => Number(value).toLocaleString("ko-KR");
+// numeric 칸은 꼬리 0을 달고 온다(10.1000). 현장 화면에서는 떼고 보여 준다.
+const limit = (value: string | null) =>
+  value === null ? "" : String(Number(value));
+// 현장 화면에 영어 상태값을 그대로 두지 않는다. 모르는 값은 그대로 보여 준다.
+const KIND: Record<string, string> = {
+  LOT: "LOT",
+  BOX: "박스",
+  PALLET: "팔레트",
+  WORK_ORDER: "작업지시",
+  WORKER: "작업자",
+  EQUIPMENT: "설비",
+};
+const STATE: Record<string, string> = {
+  ready: "대기",
+  in_progress: "진행 중",
+  completed: "완료",
+  released: "발행됨",
+  open: "열림",
+  closed: "닫힘",
+  received: "입고됨",
+  shipped: "출하됨",
+  true: "사용 중",
+  false: "사용 안 함",
+};
 
 function Result({ entry }: { entry: Entry }) {
   const done = entry.importResult;
@@ -157,7 +197,9 @@ function Result({ entry }: { entry: Entry }) {
 }
 
 export function ScanScreen({ spec }: { spec: ScanSpec }) {
-  const { data, error, reload } = useLists<[Terminal[]]>(["/terminals?limit=200"]);
+  const { data, error, reload } = useLists<[Terminal[]]>([
+    "/terminals?limit=200",
+  ]);
   const terminals = (data?.[0] ?? []).filter(
     (t) => t.isActive && t.mode === "PRODUCTION",
   );
@@ -191,6 +233,8 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
   );
   const chosen = offered.find((k) => k.kind === picked) ?? offered[0];
   const items = scanned?.plan?.inspectionItems ?? [];
+  // 진행 중인 공정이 있으면 그것을, 아직 시작 전이면 다음 공정을 보여 준다.
+  const step = scanned?.plan?.running ?? scanned?.plan?.next;
 
   function reset() {
     setScanned(undefined);
@@ -213,7 +257,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     setDone(undefined);
     // 완료 화면은 투입 수량을 미리 채운다 — 현장이 수량을 맞히게 하지 않는다.
     const input = body.plan?.running?.inputQty;
-    if (input) setValues({ goodQty: input, defectQty: "0" });
+    if (input) setValues({ goodQty: String(Number(input)), defectQty: "0" });
   }
 
   function built(): { code: string; value?: string; passValue?: boolean }[] {
@@ -223,7 +267,9 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
         .map(([key, value]) => ({ code: key, value }));
     if (chosen?.extras.some((e) => e.kind === "inspect"))
       return items
-        .filter((item) => lines[item.seq] !== undefined && lines[item.seq] !== "")
+        .filter(
+          (item) => lines[item.seq] !== undefined && lines[item.seq] !== "",
+        )
         .map((item) =>
           item.method === "PASS_FAIL"
             ? { code: String(item.seq), passValue: lines[item.seq] === "PASS" }
@@ -243,13 +289,16 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     });
     if (!body) return;
     reset();
-    setDone(`${body.entryNo} — ${ENTRY_LABEL[body.entryKind]}을(를) 확정했습니다.`);
+    setDone(`${ENTRY_LABEL[body.entryKind]} 확정 — ${body.entryNo}`);
   }
 
   function key(name: string, press: string) {
     const write = (previous: Record<string, string>) => ({
       ...previous,
-      [name]: press === "←" ? (previous[name] ?? "").slice(0, -1) : (previous[name] ?? "") + press,
+      [name]:
+        press === "←"
+          ? (previous[name] ?? "").slice(0, -1)
+          : (previous[name] ?? "") + press,
     });
     if (name.startsWith("line:")) setLines((p) => write(p));
     else setValues((p) => write(p));
@@ -282,7 +331,10 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
             value={values[item.name] ?? ""}
             autoComplete="off"
             onChange={(e) =>
-              setValues((p) => ({ ...p, [item.name]: e.target.value.toUpperCase() }))
+              setValues((p) => ({
+                ...p,
+                [item.name]: e.target.value.toUpperCase(),
+              }))
             }
           />
         </label>
@@ -290,15 +342,24 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     if (item.kind === "pick") {
       const list = item.from === "timing" ? TIMING : codes[item.from];
       return (
-        <div className="pop-pick" key={item.name} role="group" aria-label={item.label}>
+        <div
+          className="pop-pick"
+          key={item.name}
+          role="group"
+          aria-label={item.label}
+        >
           <span>{item.label}</span>
           {list.length === 0 && <p className="muted">고를 코드가 없습니다.</p>}
           {list.map((one) => (
             <button
               key={one.code}
               type="button"
-              className={values[item.name] === one.code ? "pop-big" : "secondary pop-big"}
-              onClick={() => setValues((p) => ({ ...p, [item.name]: one.code }))}
+              className={
+                values[item.name] === one.code ? "pop-big" : "secondary pop-big"
+              }
+              onClick={() =>
+                setValues((p) => ({ ...p, [item.name]: one.code }))
+              }
             >
               {one.name}
             </button>
@@ -328,7 +389,12 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
         )}
         {items.map((one) =>
           one.method === "PASS_FAIL" ? (
-            <div className="pop-pick" key={one.seq} role="group" aria-label={one.name}>
+            <div
+              className="pop-pick"
+              key={one.seq}
+              role="group"
+              aria-label={one.name}
+            >
               <span>{one.name}</span>
               {["PASS", "FAIL"].map((verdict) => (
                 <button
@@ -337,7 +403,9 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
                   className={
                     lines[one.seq] === verdict ? "pop-big" : "secondary pop-big"
                   }
-                  onClick={() => setLines((p) => ({ ...p, [one.seq]: verdict }))}
+                  onClick={() =>
+                    setLines((p) => ({ ...p, [one.seq]: verdict }))
+                  }
                 >
                   {verdict === "PASS" ? "합격" : "불합격"}
                 </button>
@@ -346,7 +414,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
           ) : (
             field(
               String(one.seq),
-              `${one.name} (${one.lowerLimit ?? ""}~${one.upperLimit ?? ""} ${one.unit ?? ""})`,
+              `${one.name} (${limit(one.lowerLimit)}~${limit(one.upperLimit)} ${one.unit ?? ""})`,
               "lines",
             )
           ),
@@ -392,8 +460,8 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
         </p>
       ) : !session ? (
         <p className="notice">
-          먼저 시작·교대(T-01)에서 작업자 바코드를 찍으세요. 누가 넣었는지 모르는
-          기록은 남기지 않습니다.
+          먼저 시작·교대(T-01)에서 작업자 바코드를 찍으세요. 누가 넣었는지
+          모르는 기록은 남기지 않습니다.
         </p>
       ) : (
         <Shell
@@ -423,12 +491,12 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
               <div className="pop-who">
                 <strong>{scanned.label}</strong>
                 <span className="pop-where">
-                  {scanned.targetKind} · {scanned.state}
+                  {KIND[scanned.targetKind] ?? scanned.targetKind} ·{" "}
+                  {(scanned.state && STATE[scanned.state]) ?? scanned.state}
                 </span>
-                {scanned.plan?.running?.inputQty && (
+                {step?.inputQty && (
                   <span className="pop-since">
-                    {scanned.plan.running.processName} 투입{" "}
-                    {scanned.plan.running.inputQty}
+                    {step.processName} 투입 {qty(step.inputQty)}
                   </span>
                 )}
               </div>
@@ -444,7 +512,9 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
                       key={one.kind}
                       type="button"
                       className={
-                        chosen?.kind === one.kind ? "pop-big" : "secondary pop-big"
+                        chosen?.kind === one.kind
+                          ? "pop-big"
+                          : "secondary pop-big"
                       }
                       onClick={() => setPicked(one.kind)}
                     >
@@ -457,10 +527,21 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
               {focus && (
                 <Keypad
                   disabled={pending}
-                  onKey={(press) =>
-                    key(focus.replace(/^line:/, ""), press)
-                  }
-                  keys={["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "←"]}
+                  onKey={(press) => key(focus.replace(/^line:/, ""), press)}
+                  keys={[
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "7",
+                    "8",
+                    "9",
+                    ".",
+                    "0",
+                    "←",
+                  ]}
                 />
               )}
               <div className="pop-scan">
