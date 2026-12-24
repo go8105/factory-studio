@@ -344,113 +344,117 @@ def create_issue_request(
     return base._action(context, "wms.issue.create", key, values, fn)
 
 
+def apply_issue(c, scoped, id: int, values: dict[str, Any]) -> int:
+    """생산 불출 확정. 화면(W-13)과 POP 가져오기(T-13)가 **같은 몸통**을 쓴다."""
+    row = _header(c, scoped, id, lock=True)
+    if row["status"] != "OPEN":
+        raise base._conflict("이미 처리된 생산 불출 요청입니다.", "INVALID_STATE")
+    detail = _detail(c, scoped, id)
+    lines = detail["lines"]
+    if not lines:
+        raise base._conflict("생산 불출 명세가 없습니다.", "INVALID_STATE")
+
+    wanted = values.get("lines")
+    want_map = (
+        {item["line_id"]: Decimal(str(item["issued_qty"])) for item in wanted}
+        if wanted is not None
+        else None
+    )
+
+    wants: list[tuple[int, Decimal]] = []
+    issued: dict[int, Decimal] = {}
+    for line in lines:
+        ordered = Decimal(line["qty"])
+        if want_map is not None:
+            if line["id"] not in want_map:
+                rec._fail(
+                    "lines", f"명세 #{line['lineNo']}의 불출 수량이 누락되었습니다."
+                )
+            qty = want_map[line["id"]]
+        else:
+            qty = ordered
+        if qty < Decimal(0) or qty > ordered:
+            rec._fail(
+                "lines",
+                f"불출 수량은 0 이상, 요청 수량({ordered}) 이하여야 합니다.",
+            )
+        issued[line["id"]] = qty
+        if qty > 0:
+            wants.append((line["itemId"], qty))
+
+    if not wants:
+        rec._fail("lines", "최소 1개 이상의 자재를 불출해야 합니다.")
+
+    allocated, short = _allocate(c, scoped, detail["warehouseId"], wants)
+    if short:
+        raise base._conflict(
+            "가용 재고가 부족해 생산 불출을 확정할 수 없습니다.",
+            "INSUFFICIENT_AVAILABLE",
+            shortages=short,
+        )
+
+    to_location_id = detail["lineLocationId"]
+    moves = []
+    for a in allocated:
+        if a["locationId"] == to_location_id:
+            rec._fail("lineLocationId", "출발 위치와 다른 라인 위치를 선택해 주세요.")
+        for location_id, delta in (
+            (a["locationId"], -a["_qty"]),
+            (to_location_id, a["_qty"]),
+        ):
+            moves.append(
+                {
+                    "item_id": a["itemId"],
+                    "location_id": location_id,
+                    "lot_no": a["lotNo"],
+                    "qty_delta": delta,
+                    "source_qty": None,
+                    "source_unit": None,
+                }
+            )
+
+    for line_id, qty in issued.items():
+        q(
+            c,
+            scoped,
+            f"UPDATE wms.issue_request_line SET issued_qty=:qty WHERE {S} AND id=:id",
+            qty=qty,
+            id=line_id,
+        )
+
+    now = rec._now(c)
+    doc_id = base._insert_document(
+        c,
+        scoped,
+        {
+            "document_type": "PRODUCTION_ISSUE",
+            "status": "posted",
+            "source_key": None,
+            "source_ref": row["request_no"],
+            "document_on": now.astimezone(base.SEOUL).date(),
+            "posted_at": now,
+        },
+        moves,
+        now.isoformat(),
+    )
+    q(
+        c,
+        scoped,
+        f"UPDATE wms.issue_request "
+        f"SET status='ISSUED', issued_at=:now, stock_document_id=:doc_id, cancel_reason=NULL "
+        f"WHERE {S} AND id=:id",
+        now=now,
+        doc_id=doc_id,
+        id=id,
+    )
+    return id
+
+
 def confirm_issue_request(
     context: base.AuthContext, id: int, values: dict[str, Any], key: str
 ) -> dict[str, Any]:
     def fn(c, scoped):
-        row = _header(c, scoped, id, lock=True)
-        if row["status"] != "OPEN":
-            raise base._conflict("이미 처리된 생산 불출 요청입니다.", "INVALID_STATE")
-        detail = _detail(c, scoped, id)
-        lines = detail["lines"]
-        if not lines:
-            raise base._conflict("생산 불출 명세가 없습니다.", "INVALID_STATE")
-
-        wanted = values.get("lines")
-        want_map = (
-            {item["line_id"]: Decimal(str(item["issued_qty"])) for item in wanted}
-            if wanted is not None
-            else None
-        )
-
-        wants: list[tuple[int, Decimal]] = []
-        issued: dict[int, Decimal] = {}
-        for line in lines:
-            ordered = Decimal(line["qty"])
-            if want_map is not None:
-                if line["id"] not in want_map:
-                    rec._fail(
-                        "lines", f"명세 #{line['lineNo']}의 불출 수량이 누락되었습니다."
-                    )
-                qty = want_map[line["id"]]
-            else:
-                qty = ordered
-            if qty < Decimal(0) or qty > ordered:
-                rec._fail(
-                    "lines",
-                    f"불출 수량은 0 이상, 요청 수량({ordered}) 이하여야 합니다.",
-                )
-            issued[line["id"]] = qty
-            if qty > 0:
-                wants.append((line["itemId"], qty))
-
-        if not wants:
-            rec._fail("lines", "최소 1개 이상의 자재를 불출해야 합니다.")
-
-        allocated, short = _allocate(c, scoped, detail["warehouseId"], wants)
-        if short:
-            raise base._conflict(
-                "가용 재고가 부족해 생산 불출을 확정할 수 없습니다.",
-                "INSUFFICIENT_AVAILABLE",
-                shortages=short,
-            )
-
-        to_location_id = detail["lineLocationId"]
-        moves = []
-        for a in allocated:
-            if a["locationId"] == to_location_id:
-                rec._fail(
-                    "lineLocationId", "출발 위치와 다른 라인 위치를 선택해 주세요."
-                )
-            for location_id, delta in (
-                (a["locationId"], -a["_qty"]),
-                (to_location_id, a["_qty"]),
-            ):
-                moves.append(
-                    {
-                        "item_id": a["itemId"],
-                        "location_id": location_id,
-                        "lot_no": a["lotNo"],
-                        "qty_delta": delta,
-                        "source_qty": None,
-                        "source_unit": None,
-                    }
-                )
-
-        for line_id, qty in issued.items():
-            q(
-                c,
-                scoped,
-                f"UPDATE wms.issue_request_line SET issued_qty=:qty WHERE {S} AND id=:id",
-                qty=qty,
-                id=line_id,
-            )
-
-        now = rec._now(c)
-        doc_id = base._insert_document(
-            c,
-            scoped,
-            {
-                "document_type": "PRODUCTION_ISSUE",
-                "status": "posted",
-                "source_key": None,
-                "source_ref": row["request_no"],
-                "document_on": now.astimezone(base.SEOUL).date(),
-                "posted_at": now,
-            },
-            moves,
-            now.isoformat(),
-        )
-        q(
-            c,
-            scoped,
-            f"UPDATE wms.issue_request "
-            f"SET status='ISSUED', issued_at=:now, stock_document_id=:doc_id, cancel_reason=NULL "
-            f"WHERE {S} AND id=:id",
-            now=now,
-            doc_id=doc_id,
-            id=id,
-        )
+        apply_issue(c, scoped, id, values)
         return _detail(c, scoped, id), "issue_request", id
 
     return base._action(context, f"wms.issue.confirm:{id}", key, values, fn)

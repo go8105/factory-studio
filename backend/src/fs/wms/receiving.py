@@ -607,186 +607,192 @@ def cancel(context, id, values, key):
     return base._action(context, f"wms.inbound.cancel:{id}", key, values, fn)
 
 
-def inspect_notice(context, id, values, key):
-    def fn(c, scoped):
-        row = _header(c, scoped, id, True)
-        lines = _lines(c, scoped, id)
-        supplied = {x["line_id"]: x for x in values["lines"]}
-        input_positions = {x["line_id"]: i for i, x in enumerate(values["lines"])}
-        if len(supplied) != len(values["lines"]) or set(supplied) != {
-            x["id"] for x in lines
-        }:
-            _fail("lines", "예정의 모든 줄을 중복 없이 입력해 주세요.")
-        normalized = []
-        for line in lines:
-            i = input_positions[line["id"]]
-            v = supplied[line["id"]]
-            q = {
-                name: _quantity(v[name], f"lines.{i}." + base._camel(name))
-                for name in ("accepted_qty", "quarantined_qty", "shortage_qty")
-            }
-            if sum(q.values()) != line["expected_qty"]:
-                _fail(
-                    f"lines.{i}.shortageQty",
-                    "합격+격리+부족은 예정 수량과 같아야 합니다.",
-                )
-            reason = _reason(
-                v.get("reason"),
-                f"lines.{i}.reason",
-                q["quarantined_qty"] > 0 or q["shortage_qty"] > 0,
+def apply_inspect(c, scoped, id: int, values: dict[str, Any]) -> int:
+    """입고 검수 확정. 화면(W-08)과 POP 가져오기(T-10)가 **같은 몸통**을 쓴다."""
+    row = _header(c, scoped, id, True)
+    lines = _lines(c, scoped, id)
+    supplied = {x["line_id"]: x for x in values["lines"]}
+    input_positions = {x["line_id"]: i for i, x in enumerate(values["lines"])}
+    if len(supplied) != len(values["lines"]) or set(supplied) != {
+        x["id"] for x in lines
+    }:
+        _fail("lines", "예정의 모든 줄을 중복 없이 입력해 주세요.")
+    normalized = []
+    for line in lines:
+        i = input_positions[line["id"]]
+        v = supplied[line["id"]]
+        q = {
+            name: _quantity(v[name], f"lines.{i}." + base._camel(name))
+            for name in ("accepted_qty", "quarantined_qty", "shortage_qty")
+        }
+        if sum(q.values()) != line["expected_qty"]:
+            _fail(
+                f"lines.{i}.shortageQty",
+                "합격+격리+부족은 예정 수량과 같아야 합니다.",
             )
-            if q["quarantined_qty"] and line["quarantine_location_id"] is None:
-                _fail(f"lines.{i}.quarantinedQty", "격리 위치가 지정되지 않았습니다.")
-            normalized.append({**q, "reason": reason})
-        if row["status"] == "INSPECTED":
-            if all(
-                all(line[name] == v for name, v in result.items())
-                for line, result in zip(lines, normalized, strict=True)
-            ):
-                return _detail(c, scoped, id), "inbound_notice", id
-            raise base._conflict("이미 확정된 검수 내용과 다릅니다.", "INVALID_STATE")
-        _state(row, {"ARRIVED"})
-        _version(row, values)
-        _validate_lines(c, scoped, row["warehouse_id"], lines)
-        linked = claim(c, scoped, notice_id=id)
-        if linked:
-            if base._document_by_source(c, scoped, linked["source_key"]):
-                raise base._conflict("원천 경로 충돌", "SOURCE_ROUTE_CONFLICT")
-            snapshot, digest = source_snapshot(
-                c, scoped, _source(c, scoped, linked["source_key"])
+        reason = _reason(
+            v.get("reason"),
+            f"lines.{i}.reason",
+            q["quarantined_qty"] > 0 or q["shortage_qty"] > 0,
+        )
+        if q["quarantined_qty"] and line["quarantine_location_id"] is None:
+            _fail(f"lines.{i}.quarantinedQty", "격리 위치가 지정되지 않았습니다.")
+        normalized.append({**q, "reason": reason})
+    if row["status"] == "INSPECTED":
+        if all(
+            all(line[name] == v for name, v in result.items())
+            for line, result in zip(lines, normalized, strict=True)
+        ):
+            return id
+        raise base._conflict("이미 확정된 검수 내용과 다릅니다.", "INVALID_STATE")
+    _state(row, {"ARRIVED"})
+    _version(row, values)
+    _validate_lines(c, scoped, row["warehouse_id"], lines)
+    linked = claim(c, scoped, notice_id=id)
+    if linked:
+        if base._document_by_source(c, scoped, linked["source_key"]):
+            raise base._conflict("원천 경로 충돌", "SOURCE_ROUTE_CONFLICT")
+        snapshot, digest = source_snapshot(
+            c, scoped, _source(c, scoped, linked["source_key"])
+        )
+        if digest != linked["source_digest"]:
+            raise base._conflict(
+                "원천 의미 값이 변경되었습니다. 연결을 갱신해 주세요.",
+                "SOURCE_CHANGED",
             )
-            if digest != linked["source_digest"]:
-                raise base._conflict(
-                    "원천 의미 값이 변경되었습니다. 연결을 갱신해 주세요.",
-                    "SOURCE_CHANGED",
-                )
-            _match_expected(c, scoped, lines, snapshot)
-        now = _now(c)
-        moves = []
-        for line, result in zip(lines, normalized, strict=True):
-            _query(
-                c,
-                scoped,
-                f"UPDATE wms.inbound_notice_line SET accepted_qty=:accepted_qty,quarantined_qty=:quarantined_qty,shortage_qty=:shortage_qty,reason=:reason WHERE {S} AND id=:id",
-                id=line["id"],
-                **result,
-            )
-            total_received = result["accepted_qty"] + result["quarantined_qty"]
-            if total_received > 0 and line.get("lot_no"):
-                lot_no = line["lot_no"].strip()
-                item = base._item(c, scoped, line["item_id"])
-                shelf_days = (
-                    int(item["shelfLifeDays"])
-                    if item and item.get("shelfLifeDays")
-                    else None
-                )
-                received_on = now.astimezone(base.SEOUL).date()
-                expiry_date = (
-                    received_on + timedelta(days=shelf_days)
-                    if shelf_days and shelf_days > 0
-                    else None
-                )
-                supplier_lot_no = None
-                existing_lot = _query(
-                    c,
-                    scoped,
-                    f"SELECT id FROM wms.lot WHERE {S} AND item_id=:item_id AND lot_no=:lot_no",
-                    item_id=line["item_id"],
-                    lot_no=lot_no,
-                ).scalar_one_or_none()
-                if not existing_lot:
-                    _query(
-                        c,
-                        scoped,
-                        "INSERT INTO wms.lot(workspace_id, generation_id, item_id, lot_no, origin, received_on, expiry_date, supplier_lot_no, status, created_at) "
-                        "VALUES (:w, :g, :item_id, :lot_no, 'RECEIPT', :received_on, :expiry_date, :supplier_lot_no, 'AVAILABLE', :now)",
-                        item_id=line["item_id"],
-                        lot_no=lot_no,
-                        received_on=received_on,
-                        expiry_date=expiry_date,
-                        supplier_lot_no=supplier_lot_no,
-                        now=now,
-                    )
-            for qty, loc in [
-                ("accepted_qty", "normal_location_id"),
-                ("quarantined_qty", "quarantine_location_id"),
-            ]:
-                if result[qty]:
-                    moves.append(
-                        {
-                            "item_id": line["item_id"],
-                            "location_id": line[loc],
-                            "lot_no": line["lot_no"],
-                            "qty_delta": result[qty],
-                            "source_qty": None,
-                            "source_unit": None,
-                        }
-                    )
-        doc_id = None
-        if moves:
-            doc_id = base._insert_document(
-                c,
-                scoped,
-                {
-                    "document_type": "WMS_INSPECTION",
-                    "status": "posted",
-                    "source_key": "WMS:INSPECTION:" + row["notice_no"],
-                    "source_ref": row["notice_no"],
-                    "document_on": now.astimezone(base.SEOUL).date(),
-                    "posted_at": now,
-                },
-                moves,
-                now.isoformat(),
-            )
-        if doc_id is not None:
-            stem = f"PT-{now.astimezone(base.SEOUL):%Y%m%d}-"
-            base_count = _query(
-                c,
-                scoped,
-                f"SELECT count(*) FROM wms.putaway_task WHERE {S} AND task_no LIKE :stem",
-                stem=stem + "%",
-            ).scalar_one()
-            task_idx = 0
-            for line, result in zip(lines, normalized, strict=True):
-                if result["accepted_qty"] > 0:
-                    task_no = f"{stem}{base_count + task_idx + 1:03d}"
-                    _query(
-                        c,
-                        scoped,
-                        "INSERT INTO wms.putaway_task ("
-                        "  workspace_id, generation_id, task_no, source_document_id, "
-                        "  item_id, lot_no, qty, from_location_id, "
-                        "  suggested_location_id, to_location_id, status, done_at, stock_document_id, created_at"
-                        ") VALUES ("
-                        "  :w, :g, :task_no, :doc_id, "
-                        "  :item_id, :lot_no, :qty, :from_loc, "
-                        "  NULL, NULL, 'OPEN', NULL, NULL, :now"
-                        ")",
-                        task_no=task_no,
-                        doc_id=doc_id,
-                        item_id=line["item_id"],
-                        lot_no=line["lot_no"].strip() if line.get("lot_no") else None,
-                        qty=result["accepted_qty"],
-                        from_loc=line["normal_location_id"],
-                        now=now,
-                    )
-                    task_idx += 1
+        _match_expected(c, scoped, lines, snapshot)
+    now = _now(c)
+    moves = []
+    for line, result in zip(lines, normalized, strict=True):
         _query(
             c,
             scoped,
-            f"UPDATE wms.inbound_notice SET status='INSPECTED',inspected_at=:now,stock_document_id=:doc,updated_at=:now,version=version+1 WHERE {S} AND id=:id",
-            id=id,
-            now=now,
-            doc=doc_id,
+            f"UPDATE wms.inbound_notice_line SET accepted_qty=:accepted_qty,quarantined_qty=:quarantined_qty,shortage_qty=:shortage_qty,reason=:reason WHERE {S} AND id=:id",
+            id=line["id"],
+            **result,
         )
-        if linked:
-            _query(
+        total_received = result["accepted_qty"] + result["quarantined_qty"]
+        if total_received > 0 and line.get("lot_no"):
+            lot_no = line["lot_no"].strip()
+            item = base._item(c, scoped, line["item_id"])
+            shelf_days = (
+                int(item["shelfLifeDays"])
+                if item and item.get("shelfLifeDays")
+                else None
+            )
+            received_on = now.astimezone(base.SEOUL).date()
+            expiry_date = (
+                received_on + timedelta(days=shelf_days)
+                if shelf_days and shelf_days > 0
+                else None
+            )
+            supplier_lot_no = None
+            existing_lot = _query(
                 c,
                 scoped,
-                f"UPDATE wms.source_claim SET status='COMPLETED',closed_at=:now WHERE {S} AND id=:id",
-                id=linked["id"],
-                now=now,
-            )
+                f"SELECT id FROM wms.lot WHERE {S} AND item_id=:item_id AND lot_no=:lot_no",
+                item_id=line["item_id"],
+                lot_no=lot_no,
+            ).scalar_one_or_none()
+            if not existing_lot:
+                _query(
+                    c,
+                    scoped,
+                    "INSERT INTO wms.lot(workspace_id, generation_id, item_id, lot_no, origin, received_on, expiry_date, supplier_lot_no, status, created_at) "
+                    "VALUES (:w, :g, :item_id, :lot_no, 'RECEIPT', :received_on, :expiry_date, :supplier_lot_no, 'AVAILABLE', :now)",
+                    item_id=line["item_id"],
+                    lot_no=lot_no,
+                    received_on=received_on,
+                    expiry_date=expiry_date,
+                    supplier_lot_no=supplier_lot_no,
+                    now=now,
+                )
+        for qty, loc in [
+            ("accepted_qty", "normal_location_id"),
+            ("quarantined_qty", "quarantine_location_id"),
+        ]:
+            if result[qty]:
+                moves.append(
+                    {
+                        "item_id": line["item_id"],
+                        "location_id": line[loc],
+                        "lot_no": line["lot_no"],
+                        "qty_delta": result[qty],
+                        "source_qty": None,
+                        "source_unit": None,
+                    }
+                )
+    doc_id = None
+    if moves:
+        doc_id = base._insert_document(
+            c,
+            scoped,
+            {
+                "document_type": "WMS_INSPECTION",
+                "status": "posted",
+                "source_key": "WMS:INSPECTION:" + row["notice_no"],
+                "source_ref": row["notice_no"],
+                "document_on": now.astimezone(base.SEOUL).date(),
+                "posted_at": now,
+            },
+            moves,
+            now.isoformat(),
+        )
+    if doc_id is not None:
+        stem = f"PT-{now.astimezone(base.SEOUL):%Y%m%d}-"
+        base_count = _query(
+            c,
+            scoped,
+            f"SELECT count(*) FROM wms.putaway_task WHERE {S} AND task_no LIKE :stem",
+            stem=stem + "%",
+        ).scalar_one()
+        task_idx = 0
+        for line, result in zip(lines, normalized, strict=True):
+            if result["accepted_qty"] > 0:
+                task_no = f"{stem}{base_count + task_idx + 1:03d}"
+                _query(
+                    c,
+                    scoped,
+                    "INSERT INTO wms.putaway_task ("
+                    "  workspace_id, generation_id, task_no, source_document_id, "
+                    "  item_id, lot_no, qty, from_location_id, "
+                    "  suggested_location_id, to_location_id, status, done_at, stock_document_id, created_at"
+                    ") VALUES ("
+                    "  :w, :g, :task_no, :doc_id, "
+                    "  :item_id, :lot_no, :qty, :from_loc, "
+                    "  NULL, NULL, 'OPEN', NULL, NULL, :now"
+                    ")",
+                    task_no=task_no,
+                    doc_id=doc_id,
+                    item_id=line["item_id"],
+                    lot_no=line["lot_no"].strip() if line.get("lot_no") else None,
+                    qty=result["accepted_qty"],
+                    from_loc=line["normal_location_id"],
+                    now=now,
+                )
+                task_idx += 1
+    _query(
+        c,
+        scoped,
+        f"UPDATE wms.inbound_notice SET status='INSPECTED',inspected_at=:now,stock_document_id=:doc,updated_at=:now,version=version+1 WHERE {S} AND id=:id",
+        id=id,
+        now=now,
+        doc=doc_id,
+    )
+    if linked:
+        _query(
+            c,
+            scoped,
+            f"UPDATE wms.source_claim SET status='COMPLETED',closed_at=:now WHERE {S} AND id=:id",
+            id=linked["id"],
+            now=now,
+        )
+    return id
+
+
+def inspect_notice(context, id, values, key):
+    def fn(c, scoped):
+        apply_inspect(c, scoped, id, values)
         return _detail(c, scoped, id), "inbound_notice", id
 
     return base._action(context, f"wms.inbound.inspect:{id}", key, values, fn)
@@ -1043,71 +1049,76 @@ def list_putaway_tasks(
         }
 
 
+def apply_putaway(c, scoped, id: int, to_location_id: int) -> int:
+    """적치 한 건을 끝낸다. 화면(W-11)과 POP 가져오기(T-11)가 **같은 몸통**을 쓴다."""
+    row = _putaway_header(c, scoped, id, lock=True)
+    if row["status"] != "OPEN":
+        raise base._conflict("이미 처리된 적치 작업입니다.", "INVALID_STATE")
+    if to_location_id == row["from_location_id"]:
+        _fail("toLocationId", "출발 위치와 다른 보관 위치를 선택해 주세요.")
+    loc = base._location(c, scoped, to_location_id)
+    if (
+        loc is None
+        or not loc["isActive"]
+        or loc["warehouseId"] != row["warehouse_id"]
+        or loc["locationType"] != "NORMAL"
+    ):
+        _fail(
+            "toLocationId",
+            "같은 창고의 활성 일반(NORMAL) 보관 위치를 선택해 주세요.",
+        )
+    now = _now(c)
+    moves = [
+        {
+            "item_id": row["item_id"],
+            "location_id": row["from_location_id"],
+            "lot_no": row["lot_no"],
+            "qty_delta": -row["qty"],
+            "source_qty": None,
+            "source_unit": None,
+        },
+        {
+            "item_id": row["item_id"],
+            "location_id": to_location_id,
+            "lot_no": row["lot_no"],
+            "qty_delta": row["qty"],
+            "source_qty": None,
+            "source_unit": None,
+        },
+    ]
+    doc_id = base._insert_document(
+        c,
+        scoped,
+        {
+            "document_type": "PUTAWAY",
+            "status": "posted",
+            "source_key": None,
+            "source_ref": row["task_no"],
+            "document_on": now.astimezone(base.SEOUL).date(),
+            "posted_at": now,
+        },
+        moves,
+        now.isoformat(),
+    )
+    _query(
+        c,
+        scoped,
+        f"UPDATE wms.putaway_task "
+        f"SET status = 'DONE', to_location_id = :to_loc, done_at = :now, stock_document_id = :doc_id "
+        f"WHERE {S} AND id = :id",
+        to_loc=to_location_id,
+        now=now,
+        doc_id=doc_id,
+        id=id,
+    )
+    return id
+
+
 def complete_putaway_task(
     context: base.AuthContext, id: int, values: dict[str, Any], key: str
 ) -> dict[str, Any]:
     def fn(c, scoped):
-        row = _putaway_header(c, scoped, id, lock=True)
-        if row["status"] != "OPEN":
-            raise base._conflict("이미 처리된 적치 작업입니다.", "INVALID_STATE")
-        to_location_id = values["to_location_id"]
-        if to_location_id == row["from_location_id"]:
-            _fail("toLocationId", "출발 위치와 다른 보관 위치를 선택해 주세요.")
-        loc = base._location(c, scoped, to_location_id)
-        if (
-            loc is None
-            or not loc["isActive"]
-            or loc["warehouseId"] != row["warehouse_id"]
-            or loc["locationType"] != "NORMAL"
-        ):
-            _fail(
-                "toLocationId",
-                "같은 창고의 활성 일반(NORMAL) 보관 위치를 선택해 주세요.",
-            )
-        now = _now(c)
-        moves = [
-            {
-                "item_id": row["item_id"],
-                "location_id": row["from_location_id"],
-                "lot_no": row["lot_no"],
-                "qty_delta": -row["qty"],
-                "source_qty": None,
-                "source_unit": None,
-            },
-            {
-                "item_id": row["item_id"],
-                "location_id": to_location_id,
-                "lot_no": row["lot_no"],
-                "qty_delta": row["qty"],
-                "source_qty": None,
-                "source_unit": None,
-            },
-        ]
-        doc_id = base._insert_document(
-            c,
-            scoped,
-            {
-                "document_type": "PUTAWAY",
-                "status": "posted",
-                "source_key": None,
-                "source_ref": row["task_no"],
-                "document_on": now.astimezone(base.SEOUL).date(),
-                "posted_at": now,
-            },
-            moves,
-            now.isoformat(),
-        )
-        _query(
-            c,
-            scoped,
-            f"UPDATE wms.putaway_task "
-            f"SET status = 'DONE', to_location_id = :to_loc, done_at = :now, stock_document_id = :doc_id "
-            f"WHERE {S} AND id = :id",
-            to_loc=to_location_id,
-            now=now,
-            doc_id=doc_id,
-            id=id,
-        )
+        apply_putaway(c, scoped, id, values["to_location_id"])
         return _putaway_detail(c, scoped, id), "putaway_task", id
 
     return base._action(context, f"wms.putaway.complete:{id}", key, values, fn)

@@ -914,146 +914,152 @@ def create_pick_order(
     return base._action(context, f"wms.pick.create:{res_id}", key, values, fn, 201)
 
 
-def confirm_pick_order(
-    context: base.AuthContext, id: int, values: dict[str, Any], key: str
-) -> dict[str, Any]:
-    def fn(c, scoped):
-        row = _pick_order_header(c, scoped, id, lock=True)
-        if row["status"] != "OPEN":
-            raise base._conflict("이미 처리된 피킹 지시입니다.", "INVALID_STATE")
+def apply_pick(c, scoped, id: int, values: dict[str, Any]) -> int:
+    """피킹 확정. 화면(W-12)과 POP 가져오기(T-12)가 **같은 몸통**을 쓴다."""
+    row = _pick_order_header(c, scoped, id, lock=True)
+    if row["status"] != "OPEN":
+        raise base._conflict("이미 처리된 피킹 지시입니다.", "INVALID_STATE")
 
-        to_location_id = values["to_location_id"]
-        to_loc = base._location(c, scoped, to_location_id)
-        if (
-            to_loc is None
-            or not to_loc["isActive"]
-            or to_loc["locationType"] not in ("SHIPPING", "NORMAL")
-        ):
-            rec._fail(
-                "toLocationId",
-                "출고(SHIPPING) 또는 일반(NORMAL) 유형의 활성 보관 위치를 선택해 주세요.",
-            )
-
-        pls = [
-            dict(r)
-            for r in q(
-                c,
-                scoped,
-                f"SELECT * FROM wms.pick_line WHERE {S} AND pick_order_id=:id ORDER BY line_no",
-                id=id,
-            ).mappings()
-        ]
-        if not pls:
-            raise base._conflict("피킹 지시 명세가 없습니다.", "INVALID_STATE")
-
-        dep_wh_ids = {
-            q(
-                c,
-                scoped,
-                f"SELECT warehouse_id FROM wms.storage_location WHERE {S} AND id=:loc_id",
-                loc_id=pl["location_id"],
-            ).scalar_one()
-            for pl in pls
-        }
-        if to_loc["warehouseId"] not in dep_wh_ids:
-            rec._fail(
-                "toLocationId",
-                "피킹 대상 창고와 동일한 창고의 위치를 선택해 주세요.",
-            )
-
-        lines_input = values.get("lines")
-        input_map = (
-            {item["line_id"]: Decimal(str(item["picked_qty"])) for item in lines_input}
-            if lines_input is not None
-            else None
+    to_location_id = values["to_location_id"]
+    to_loc = base._location(c, scoped, to_location_id)
+    if (
+        to_loc is None
+        or not to_loc["isActive"]
+        or to_loc["locationType"] not in ("SHIPPING", "NORMAL")
+    ):
+        rec._fail(
+            "toLocationId",
+            "출고(SHIPPING) 또는 일반(NORMAL) 유형의 활성 보관 위치를 선택해 주세요.",
         )
 
-        moves = []
-        has_any_picked = False
-        for pl in pls:
-            pl_id = pl["id"]
-            ordered_qty = Decimal(str(pl["qty"]))
-            if input_map is not None:
-                if pl_id not in input_map:
-                    rec._fail(
-                        "lines", f"명세 #{pl['line_no']}의 피킹 수량이 누락되었습니다."
-                    )
-                picked_qty = input_map[pl_id]
-            else:
-                picked_qty = ordered_qty
-
-            if picked_qty < Decimal(0) or picked_qty > ordered_qty:
-                rec._fail(
-                    "lines",
-                    f"피킹 수량은 0 이상, 지시 수량({ordered_qty}) 이하여야 합니다.",
-                )
-
-            q(
-                c,
-                scoped,
-                f"UPDATE wms.pick_line SET picked_qty=:picked_qty WHERE {S} AND id=:id",
-                picked_qty=picked_qty,
-                id=pl_id,
-            )
-
-            if picked_qty > Decimal(0):
-                has_any_picked = True
-                if pl["location_id"] == to_location_id:
-                    rec._fail(
-                        "toLocationId",
-                        "출발 위치와 다른 도착 위치를 선택해 주세요.",
-                    )
-                moves.append(
-                    {
-                        "item_id": pl["item_id"],
-                        "location_id": pl["location_id"],
-                        "lot_no": pl["lot_no"],
-                        "qty_delta": -picked_qty,
-                        "source_qty": None,
-                        "source_unit": None,
-                    }
-                )
-                moves.append(
-                    {
-                        "item_id": pl["item_id"],
-                        "location_id": to_location_id,
-                        "lot_no": pl["lot_no"],
-                        "qty_delta": picked_qty,
-                        "source_qty": None,
-                        "source_unit": None,
-                    }
-                )
-
-        if not has_any_picked:
-            rec._fail("lines", "최소 1개 이상의 명세를 피킹해야 합니다.")
-
-        now = rec._now(c)
-        doc_id = base._insert_document(
+    pls = [
+        dict(r)
+        for r in q(
             c,
             scoped,
-            {
-                "document_type": "PICK",
-                "status": "posted",
-                "source_key": None,
-                "source_ref": row["pick_no"],
-                "document_on": now.astimezone(base.SEOUL).date(),
-                "posted_at": now,
-            },
-            moves,
-            now.isoformat(),
+            f"SELECT * FROM wms.pick_line WHERE {S} AND pick_order_id=:id ORDER BY line_no",
+            id=id,
+        ).mappings()
+    ]
+    if not pls:
+        raise base._conflict("피킹 지시 명세가 없습니다.", "INVALID_STATE")
+
+    dep_wh_ids = {
+        q(
+            c,
+            scoped,
+            f"SELECT warehouse_id FROM wms.storage_location WHERE {S} AND id=:loc_id",
+            loc_id=pl["location_id"],
+        ).scalar_one()
+        for pl in pls
+    }
+    if to_loc["warehouseId"] not in dep_wh_ids:
+        rec._fail(
+            "toLocationId",
+            "피킹 대상 창고와 동일한 창고의 위치를 선택해 주세요.",
         )
+
+    lines_input = values.get("lines")
+    input_map = (
+        {item["line_id"]: Decimal(str(item["picked_qty"])) for item in lines_input}
+        if lines_input is not None
+        else None
+    )
+
+    moves = []
+    has_any_picked = False
+    for pl in pls:
+        pl_id = pl["id"]
+        ordered_qty = Decimal(str(pl["qty"]))
+        if input_map is not None:
+            if pl_id not in input_map:
+                rec._fail(
+                    "lines", f"명세 #{pl['line_no']}의 피킹 수량이 누락되었습니다."
+                )
+            picked_qty = input_map[pl_id]
+        else:
+            picked_qty = ordered_qty
+
+        if picked_qty < Decimal(0) or picked_qty > ordered_qty:
+            rec._fail(
+                "lines",
+                f"피킹 수량은 0 이상, 지시 수량({ordered_qty}) 이하여야 합니다.",
+            )
 
         q(
             c,
             scoped,
-            f"UPDATE wms.pick_order "
-            f"SET status='PICKED', picked_at=:now, stock_document_id=:doc_id, cancel_reason=NULL "
-            f"WHERE {S} AND id=:id",
-            now=now,
-            doc_id=doc_id,
-            id=id,
+            f"UPDATE wms.pick_line SET picked_qty=:picked_qty WHERE {S} AND id=:id",
+            picked_qty=picked_qty,
+            id=pl_id,
         )
 
+        if picked_qty > Decimal(0):
+            has_any_picked = True
+            if pl["location_id"] == to_location_id:
+                rec._fail(
+                    "toLocationId",
+                    "출발 위치와 다른 도착 위치를 선택해 주세요.",
+                )
+            moves.append(
+                {
+                    "item_id": pl["item_id"],
+                    "location_id": pl["location_id"],
+                    "lot_no": pl["lot_no"],
+                    "qty_delta": -picked_qty,
+                    "source_qty": None,
+                    "source_unit": None,
+                }
+            )
+            moves.append(
+                {
+                    "item_id": pl["item_id"],
+                    "location_id": to_location_id,
+                    "lot_no": pl["lot_no"],
+                    "qty_delta": picked_qty,
+                    "source_qty": None,
+                    "source_unit": None,
+                }
+            )
+
+    if not has_any_picked:
+        rec._fail("lines", "최소 1개 이상의 명세를 피킹해야 합니다.")
+
+    now = rec._now(c)
+    doc_id = base._insert_document(
+        c,
+        scoped,
+        {
+            "document_type": "PICK",
+            "status": "posted",
+            "source_key": None,
+            "source_ref": row["pick_no"],
+            "document_on": now.astimezone(base.SEOUL).date(),
+            "posted_at": now,
+        },
+        moves,
+        now.isoformat(),
+    )
+
+    q(
+        c,
+        scoped,
+        f"UPDATE wms.pick_order "
+        f"SET status='PICKED', picked_at=:now, stock_document_id=:doc_id, cancel_reason=NULL "
+        f"WHERE {S} AND id=:id",
+        now=now,
+        doc_id=doc_id,
+        id=id,
+    )
+
+    return id
+
+
+def confirm_pick_order(
+    context: base.AuthContext, id: int, values: dict[str, Any], key: str
+) -> dict[str, Any]:
+    def fn(c, scoped):
+        apply_pick(c, scoped, id, values)
         return _detail(c, scoped, id), "pick_order", id
 
     return base._action(context, f"wms.pick.confirm:{id}", key, values, fn)

@@ -46,6 +46,102 @@ export const session = {
   operatorRole: "PRODUCTION",
 };
 
+export const warehouseTerminal = {
+  id: 2,
+  code: "T-WH1",
+  name: "창고 핸디",
+  kind: "HANDY",
+  mode: "WAREHOUSE",
+  locationCode: "R-A01",
+  isActive: true,
+};
+export const warehouseSession = {
+  ...session,
+  id: 11,
+  terminalCode: "T-WH1",
+  terminalName: "창고 핸디",
+  terminalKind: "HANDY",
+  terminalMode: "WAREHOUSE",
+  locationCode: "R-A01",
+  operatorCode: "OP-2001",
+  operatorName: "창고 다",
+  operatorRole: "WAREHOUSE",
+};
+
+const task = {
+  entryKind: "RECEIVE",
+  docNo: "IN-20261224-001",
+  lineNo: 1,
+  lineId: null,
+  itemCode: "RM-PBT",
+  itemName: "PBT 수지",
+  lotNo: null,
+  unit: "KG",
+  qty: "100.000",
+  fromLocation: null,
+  toLocation: "R-A01",
+};
+/** 창고 스캔 답: 품목을 찍으면 그 품목이 걸린 입고 예정이 따라온다. */
+export const scannedItem = {
+  barcode: "RM-PBT",
+  targetKind: "ITEM",
+  result: "OK",
+  message: null,
+  code: "RM-PBT",
+  label: "PBT 수지",
+  state: "true",
+  allowed: ["RECEIVE", "COUNT"],
+  plan: { found: true, tasks: [task] },
+};
+/** 위치를 찍으면 그 위치에서 **셀 줄**만 온다 — 장부 수량은 오지 않는다. */
+export const scannedLocation = {
+  ...scannedItem,
+  barcode: "R-A01",
+  targetKind: "LOCATION",
+  code: "R-A01",
+  label: "A-01 선반",
+  allowed: ["PUTAWAY", "PICK", "COUNT", "MOVE"],
+  plan: {
+    found: true,
+    tasks: [
+      {
+        ...task,
+        entryKind: "COUNT",
+        docNo: "CT-20261224-001",
+        lineNo: null,
+        lineId: 7,
+        qty: null,
+        fromLocation: "R-A01",
+        toLocation: null,
+      },
+    ],
+  },
+};
+/** 창고 LOT: 검수가 낸 적치 작업 하나가 걸려 있다. */
+export const scannedWarehouseLot = {
+  ...scannedItem,
+  barcode: "LOT-PUT",
+  targetKind: "LOT",
+  code: "LOT-PUT",
+  label: "LOT-PUT",
+  state: "AVAILABLE",
+  allowed: ["PUTAWAY", "PICK", "ISSUE", "COUNT", "MOVE"],
+  plan: {
+    found: true,
+    tasks: [
+      {
+        ...task,
+        entryKind: "PUTAWAY",
+        docNo: "PT-20261224-001",
+        lotNo: "LOT-PUT",
+        qty: "20.000",
+        fromLocation: "R-A01",
+        toLocation: "R-A02",
+      },
+    ],
+  },
+};
+
 export const lookups = {
   equipments: [{ code: "EQ-INJ-01", name: "사출기 1호" }],
   defectCodes: [{ code: "D-SHORT", name: "미성형" }],
@@ -83,7 +179,8 @@ export const scanned = {
 export function mount(
   path: string,
   options: {
-    session?: boolean;
+    /** true면 생산 단말 세션, 객체면 그 세션을 그대로 준다. */
+    session?: boolean | object;
     terminals?: unknown[];
     scan?: unknown;
     /** 두 번째 스캔(보조 스캔)의 답. 없으면 첫 답을 다시 준다. */
@@ -95,7 +192,8 @@ export function mount(
   const rows: Record<string, unknown> = {
     "/api/v1/pop/terminals": options.terminals ?? [terminal],
     "/api/v1/pop/operators": operators,
-    "/api/v1/pop/sessions/current": options.session ? session : null,
+    "/api/v1/pop/sessions/current":
+      options.session === true ? session : (options.session ?? null),
     "/api/v1/pop/lookups": lookups,
     "/api/v1/pop/entries": options.entries ?? [],
   };

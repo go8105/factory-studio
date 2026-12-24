@@ -1,7 +1,7 @@
 {
-  "version": "0.37.0",
-  "task": "POP-1a",
-  "date": "2026-12-22",
+  "version": "0.37.1",
+  "task": "POP-1e",
+  "date": "2026-12-24",
   "status": "통합 명세; 격리 시험 적용·운영 미적용",
   "migration_revision": "gw_main_ready02_merge",
   "tables": [
@@ -66326,7 +66326,7 @@
         "target_kind",
         "result"
       ],
-      "expression": "target_kind IN ('LOT', 'BOX', 'PALLET', 'WORK_ORDER', 'WORKER', 'EQUIPMENT', 'LOCATION', 'MATERIAL_LOT', 'UNKNOWN') AND result IN ('OK', 'WARN', 'REJECT')",
+      "expression": "target_kind IN ('LOT', 'BOX', 'PALLET', 'WORK_ORDER', 'WORKER', 'EQUIPMENT', 'LOCATION', 'MATERIAL_LOT', 'ITEM', 'UNKNOWN') AND result IN ('OK', 'WARN', 'REJECT')",
       "reason": "대상·결과"
     },
     {

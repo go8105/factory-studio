@@ -1,7 +1,15 @@
 // DSN-22 1d 생산 스캔: T-03~T-09는 한 엔진이고 선언만 다르다.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { mount, scanned } from "./test-support";
+import {
+  mount,
+  scanned,
+  scannedItem,
+  scannedLocation,
+  scannedWarehouseLot,
+  warehouseSession,
+  warehouseTerminal,
+} from "./test-support";
 
 async function scan(path: string, allowed?: string[]) {
   const fetcher = mount(path, {
@@ -119,4 +127,59 @@ it("보조 스캔이 거부되면 확정하지 못한다 — 오투입은 그 �
     "등록되지 않은 바코드입니다.",
   );
   expect(screen.getByRole("button", { name: "확정" })).toBeDisabled();
+});
+
+// ---- 1e 창고 스캔: 같은 엔진, 선언만 다르다 (T-10~T-15) ----
+
+async function warehouse(path: string, scan: unknown, label: RegExp) {
+  const fetcher = mount(path, {
+    session: warehouseSession,
+    terminals: [warehouseTerminal],
+    scan,
+  });
+  const box = await screen.findByLabelText(label);
+  fireEvent.change(box, { target: { value: "X" } });
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  return fetcher;
+}
+
+it("창고 화면은 창고 단말만 고른다", async () => {
+  mount("/pop/receiving", { session: true });
+  expect(await screen.findByText(/사용 중인 창고 단말이/)).toBeVisible();
+});
+
+it("입고 검수는 찍은 품목이 걸린 예정과 수량을 보여 준다", async () => {
+  await warehouse("/pop/receiving", scannedItem, /품목 바코드/);
+  expect(await screen.findByText(/IN-20261224-001/)).toBeVisible();
+  // 지시가 하나뿐이면 현장이 고를 것이 없다 — 수량은 미리 차 있다.
+  expect(screen.getByLabelText("합격 수량")).toHaveValue("100");
+});
+
+it("실사는 장부 수량을 보여 주지 않고 셀 줄만 준다", async () => {
+  await warehouse("/pop/counting", scannedLocation, /위치 바코드/);
+  expect(await screen.findByLabelText(/PBT 수지 \(KG\)/)).toHaveValue("");
+  expect(screen.queryByLabelText(/장부/)).toBeNull();
+});
+
+it("적치 확정은 찍은 보관 위치를 함께 보낸다", async () => {
+  const fetcher = await warehouse(
+    "/pop/putaway",
+    scannedWarehouseLot,
+    /LOT 라벨/,
+  );
+  const place = await screen.findByLabelText("보관 위치");
+  fireEvent.change(place, { target: { value: "r-a02" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "확인" })[1]);
+  fireEvent.click(await screen.findByRole("button", { name: "확정" }));
+  await waitFor(() => {
+    const call = fetcher.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/pop/entries") && init?.method === "POST",
+    );
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      entryKind: "PUTAWAY",
+      lotNo: "LOT-PUT",
+      toLocationCode: "R-A02",
+    });
+  });
 });

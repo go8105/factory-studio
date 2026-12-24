@@ -396,3 +396,126 @@ def pop_results(
         }
         for r in rows
     }
+
+
+# 창고 스캔은 **지시를 따라간다**. 생산은 LOT 하나로 다음 공정이 정해지지만, 창고에서
+# 할 일은 사무실이 미리 낸 지시(적치·피킹·불출·검수·실사)에 적혀 있다. 그래서 스캔한 것이
+# 지금 **어느 지시의 어느 줄**인지를 함께 돌려준다 — 현장이 수량과 번호를 맞히지 않게.
+_PUTAWAY_TASKS = """
+SELECT 'PUTAWAY' entry_kind, t.task_no doc_no, NULL::int line_no,
+       i.item_code, i.name item_name, i.base_unit, t.lot_no, t.qty,
+       f.code from_code, s.code to_code
+FROM wms.putaway_task t
+JOIN wms.item i ON i.workspace_id=t.workspace_id AND i.generation_id=t.generation_id
+ AND i.id=t.item_id
+JOIN wms.storage_location f ON f.workspace_id=t.workspace_id
+ AND f.generation_id=t.generation_id AND f.id=t.from_location_id
+LEFT JOIN wms.storage_location s ON s.workspace_id=t.workspace_id
+ AND s.generation_id=t.generation_id AND s.id=t.suggested_location_id
+WHERE t.workspace_id=:w AND t.generation_id=:g AND t.status='OPEN' AND t.lot_no=:code
+ORDER BY t.task_no
+"""
+_PICK_LINES = """
+SELECT 'PICK' entry_kind, o.pick_no doc_no, l.line_no,
+       i.item_code, i.name item_name, i.base_unit, l.lot_no, l.qty,
+       f.code from_code, NULL::varchar to_code
+FROM wms.pick_line l
+JOIN wms.pick_order o ON o.workspace_id=l.workspace_id
+ AND o.generation_id=l.generation_id AND o.id=l.pick_order_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location f ON f.workspace_id=l.workspace_id
+ AND f.generation_id=l.generation_id AND f.id=l.location_id
+WHERE l.workspace_id=:w AND l.generation_id=:g AND o.status='OPEN'
+  AND l.lot_no=:code AND l.picked_qty IS NULL
+ORDER BY l.sequence_no, l.line_no
+"""
+# 불출은 LOT을 현장이 고르지 않는다 — WMS가 선입선출로 고른다(F25). 찍은 LOT의 **품목**이
+# 요청 줄과 맞는지만 본다. 찍은 것은 "이 자재를 지금 내보낸다"는 현장의 증거다.
+_ISSUE_LINES = """
+SELECT 'ISSUE' entry_kind, r.request_no doc_no, l.line_no,
+       i.item_code, i.name item_name, i.base_unit, CAST(:code AS varchar) lot_no, l.qty,
+       NULL::varchar from_code, f.code to_code
+FROM wms.issue_request_line l
+JOIN wms.issue_request r ON r.workspace_id=l.workspace_id
+ AND r.generation_id=l.generation_id AND r.id=l.issue_request_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location f ON f.workspace_id=r.workspace_id
+ AND f.generation_id=r.generation_id AND f.id=r.line_location_id
+JOIN wms.lot t ON t.workspace_id=l.workspace_id AND t.generation_id=l.generation_id
+ AND t.item_id=l.item_id AND t.lot_no=:code
+WHERE l.workspace_id=:w AND l.generation_id=:g AND r.status='OPEN'
+  AND l.issued_qty IS NULL
+ORDER BY r.request_no, l.line_no
+"""
+_RECEIVE_LINES = """
+SELECT 'RECEIVE' entry_kind, n.notice_no doc_no, l.line_no,
+       i.item_code, i.name item_name, i.base_unit, l.lot_no, l.expected_qty qty,
+       NULL::varchar from_code, p.code to_code
+FROM wms.inbound_notice_line l
+JOIN wms.inbound_notice n ON n.workspace_id=l.workspace_id
+ AND n.generation_id=l.generation_id AND n.id=l.notice_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location p ON p.workspace_id=l.workspace_id
+ AND p.generation_id=l.generation_id AND p.id=l.normal_location_id
+WHERE l.workspace_id=:w AND l.generation_id=:g AND n.status='ARRIVED'
+  AND i.item_code=:code AND l.accepted_qty IS NULL
+ORDER BY n.notice_no, l.line_no
+"""
+# 실사는 **장부 수량을 주지 않는다**. 보여 주면 그대로 받아 적는다 — 그러면 실사가 아니다.
+_COUNT_LINES = """
+SELECT 'COUNT' entry_kind, o.count_no doc_no, NULL::int line_no,
+       i.item_code, i.name item_name, i.base_unit, l.lot_no, NULL::numeric qty,
+       f.code from_code, NULL::varchar to_code, l.id line_id
+FROM wms.count_line l
+JOIN wms.count_order o ON o.workspace_id=l.workspace_id
+ AND o.generation_id=l.generation_id AND o.id=l.count_order_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location f ON f.workspace_id=l.workspace_id
+ AND f.generation_id=l.generation_id AND f.id=l.location_id
+WHERE l.workspace_id=:w AND l.generation_id=:g AND o.status IN ('OPEN', 'COUNTED')
+  AND f.code=:code AND l.counted_qty IS NULL
+ORDER BY i.item_code, l.lot_no NULLS FIRST
+"""
+_BY_KIND = {
+    "LOT": (_PUTAWAY_TASKS, _PICK_LINES, _ISSUE_LINES),
+    "ITEM": (_RECEIVE_LINES,),
+    "LOCATION": (_COUNT_LINES,),
+}
+
+
+def pop_plan(
+    connection: Connection, scoped: AuthContext, kind: str, code: str
+) -> dict[str, Any] | None:
+    """스캔한 것이 지금 **어느 지시의 어느 줄**인지 `{tasks:[…]}`. WMS 꺼짐이면 None.
+
+    `tasks`가 비면 그 바코드로 할 열린 지시가 없다는 뜻이다. 막지는 않는다 —
+    무엇이 없는지 말해 주는 것이 여기서 할 일이고, 거부는 가져오기가 한다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    params = {"w": scoped.workspace_id, "g": scoped.generation_id, "code": code}
+    tasks: list[dict[str, Any]] = []
+    for sql in _BY_KIND.get(kind, ()):
+        for r in connection.execute(text(sql), params).mappings():
+            tasks.append(
+                {
+                    "entryKind": r["entry_kind"],
+                    "docNo": r["doc_no"],
+                    "lineNo": r["line_no"],
+                    "lineId": r.get("line_id"),
+                    "itemCode": r["item_code"],
+                    "itemName": r["item_name"],
+                    "lotNo": r["lot_no"],
+                    "unit": r["base_unit"],
+                    "qty": None
+                    if r["qty"] is None
+                    else f"{Decimal(str(r['qty'])):.3f}",
+                    "fromLocation": r["from_code"],
+                    "toLocation": r["to_code"],
+                }
+            )
+    return {"found": True, "tasks": tasks}

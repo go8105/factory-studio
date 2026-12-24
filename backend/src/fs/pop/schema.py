@@ -61,7 +61,8 @@ class SessionStart(ApiModel):
     operator_code: Code = Field(alias="operatorCode")
 
 
-# 1d 범위는 생산 입력 여덟 가지다. 창고 입력(RECEIVE·PUTAWAY·…)은 1e에서 더한다.
+# 생산 여덟 + 창고 여섯. **RECEIVE·ISSUE는 이름만 같다** — 생산에서는 완제품 입고·자재
+# 투입이고 창고에서는 입고 검수·생산 불출이다. 단말 모드가 어느 쪽인지 정한다.
 EntryKind = Literal[
     "ARRIVE",
     "START",
@@ -71,6 +72,10 @@ EntryKind = Literal[
     "RECEIVE",
     "DOWNTIME",
     "INSPECT",
+    "PUTAWAY",
+    "PICK",
+    "COUNT",
+    "MOVE",
 ]
 QTY = r"^\d{1,15}(\.\d{1,3})?$"  # numeric(18,3)
 Barcode = Annotated[str, Field(min_length=1, max_length=80)]
@@ -98,7 +103,11 @@ class EntryCreate(ApiModel):
     lot_no: str | None = Field(None, alias="lotNo", max_length=50)
     equipment_code: str | None = Field(None, alias="equipmentCode", max_length=40)
     item_code: str | None = Field(None, alias="itemCode", max_length=40)
+    location_code: str | None = Field(None, alias="locationCode", max_length=40)
+    to_location_code: str | None = Field(None, alias="toLocationCode", max_length=40)
     packing_no: str | None = Field(None, alias="packingNo", max_length=40)
+    # 창고 입력이 따라가는 지시 번호(입고 예정·피킹·불출·실사).
+    doc_no: str | None = Field(None, alias="docNo", max_length=40)
     qty: str | None = Field(None, pattern=QTY)
     good_qty: str | None = Field(None, alias="goodQty", pattern=QTY)
     defect_qty: str | None = Field(None, alias="defectQty", pattern=QTY)

@@ -30,40 +30,74 @@ _S = "workspace_id=:w AND generation_id=:g"
 # 단말 모드가 곧 어느 솔루션으로 갈 입력인지를 정한다.
 SOLUTION = {"PRODUCTION": "MES", "WAREHOUSE": "WMS"}
 # 입력을 **결정하는** 스캔 값이 들어가는 칸. 확정 전에 이 값을 다시 확인한다.
+# 솔루션마다 따로 적는다 — RECEIVE·ISSUE는 생산과 창고에서 **뜻이 다르다**.
 PRIMARY = {
-    "ARRIVE": "lot_no",
-    "START": "lot_no",
-    "COMPLETE": "lot_no",
-    "ISSUE": "lot_no",
-    "PACK": "lot_no",
-    "RECEIVE": "packing_no",
-    "DOWNTIME": "equipment_code",
-    "INSPECT": "lot_no",
+    "MES": {
+        "ARRIVE": "lot_no",
+        "START": "lot_no",
+        "COMPLETE": "lot_no",
+        "ISSUE": "lot_no",
+        "PACK": "lot_no",
+        "RECEIVE": "packing_no",
+        "DOWNTIME": "equipment_code",
+        "INSPECT": "lot_no",
+    },
+    "WMS": {
+        "RECEIVE": "item_code",
+        "PUTAWAY": "lot_no",
+        "PICK": "lot_no",
+        "ISSUE": "lot_no",
+        "COUNT": "location_code",
+        "MOVE": "lot_no",
+    },
 }
 # 그 입력이 없으면 가져가는 쪽이 아무것도 못 하는 칸들.
 REQUIRED = {
-    "ARRIVE": ("lot_no",),
-    "START": ("lot_no", "equipment_code"),
-    "COMPLETE": ("lot_no", "good_qty", "defect_qty"),
-    # ISSUE의 barcode_value는 **자재 LOT**이다 — 이 입력을 결정하는 두 번째 스캔(F14).
-    "ISSUE": ("lot_no", "barcode_value", "qty"),
-    "PACK": ("lot_no", "packing_no", "qty"),
-    "RECEIVE": ("packing_no",),
-    "DOWNTIME": ("equipment_code", "reason_code"),
-    # INSPECT의 reason_code는 검사 시점(FIRST·MIDDLE·LAST)이다. 둘 다 "왜/언제"를 가리키는
-    # 한 칸짜리 코드라 같은 칸을 쓴다 — 시점만을 위한 칸을 따로 두지 않았다.
-    "INSPECT": ("lot_no", "reason_code"),
+    "MES": {
+        "ARRIVE": ("lot_no",),
+        "START": ("lot_no", "equipment_code"),
+        "COMPLETE": ("lot_no", "good_qty", "defect_qty"),
+        # ISSUE의 barcode_value는 **자재 LOT**이다 — 이 입력을 결정하는 두 번째 스캔(F14).
+        "ISSUE": ("lot_no", "barcode_value", "qty"),
+        "PACK": ("lot_no", "packing_no", "qty"),
+        "RECEIVE": ("packing_no",),
+        "DOWNTIME": ("equipment_code", "reason_code"),
+        # INSPECT의 reason_code는 검사 시점(FIRST·MIDDLE·LAST)이다. 둘 다 "왜/언제"를 가리키는
+        # 한 칸짜리 코드라 같은 칸을 쓴다 — 시점만을 위한 칸을 따로 두지 않았다.
+        "INSPECT": ("lot_no", "reason_code"),
+    },
+    "WMS": {
+        "RECEIVE": ("item_code", "doc_no", "qty"),
+        "PUTAWAY": ("lot_no", "to_location_code"),
+        "PICK": ("lot_no", "doc_no", "qty", "to_location_code"),
+        "ISSUE": ("lot_no", "doc_no", "qty"),
+        "COUNT": ("location_code", "doc_no"),
+        "MOVE": ("lot_no", "location_code", "to_location_code", "qty"),
+    },
 }
-LINE_KIND = {"COMPLETE": "DEFECT", "INSPECT": "INSPECT"}
+LINE_KIND = {
+    "MES": {"COMPLETE": "DEFECT", "INSPECT": "INSPECT"},
+    "WMS": {"COUNT": "COUNT"},
+}
 KIND_LABEL = {
-    "ARRIVE": "공정 입고",
-    "START": "작업 시작",
-    "COMPLETE": "작업 완료",
-    "ISSUE": "자재 투입",
-    "PACK": "패킹",
-    "RECEIVE": "완제품 입고",
-    "DOWNTIME": "비가동",
-    "INSPECT": "공정 검사",
+    "MES": {
+        "ARRIVE": "공정 입고",
+        "START": "작업 시작",
+        "COMPLETE": "작업 완료",
+        "ISSUE": "자재 투입",
+        "PACK": "패킹",
+        "RECEIVE": "완제품 입고",
+        "DOWNTIME": "비가동",
+        "INSPECT": "공정 검사",
+    },
+    "WMS": {
+        "RECEIVE": "입고 검수",
+        "PUTAWAY": "적치",
+        "PICK": "피킹",
+        "ISSUE": "생산 불출",
+        "COUNT": "실사",
+        "MOVE": "위치 이동",
+    },
 }
 VALUE_COLUMNS = (
     "barcode_value",
@@ -86,8 +120,8 @@ VALUE_COLUMNS = (
 ENTRY_SQL = """
 SELECT e.id, e.entry_no, e.target_solution, e.entry_kind, e.confirmed_at,
        e.operator_code, e.terminal_code, e.barcode_value, e.lot_no, e.equipment_code,
-       e.item_code, e.packing_no, e.qty, e.good_qty, e.defect_qty, e.unit,
-       e.reason_code, e.note
+       e.item_code, e.location_code, e.to_location_code, e.packing_no, e.doc_no,
+       e.qty, e.good_qty, e.defect_qty, e.unit, e.reason_code, e.note
 FROM pop.entry e
 WHERE e.workspace_id=:w AND e.generation_id=:g
 """
@@ -131,7 +165,10 @@ def _look(
 
 
 def _judge(
-    found: dict[str, Any] | None, entry_kinds: list[str], primary: bool
+    found: dict[str, Any] | None,
+    entry_kinds: list[str],
+    primary: bool,
+    solution: str,
 ) -> tuple[str, str, str | None]:
     """(대상 종류, 결과, 안내). 거부 사유를 여기 한 곳에서만 만든다."""
     if found is None:
@@ -144,7 +181,8 @@ def _judge(
         return "UNKNOWN", "REJECT", "등록되지 않은 바코드입니다."
     kind = found["kind"]
     if primary and not set(entry_kinds) & set(found["allowed"]):
-        what = "·".join(KIND_LABEL.get(k, k) for k in entry_kinds)
+        labels = KIND_LABEL[solution]
+        what = "·".join(labels.get(k, k) for k in entry_kinds)
         return kind, "REJECT", f"{found['label']}은(는) 지금 {what}할 수 없습니다."
     if found.get("warning"):
         return kind, "WARN", found["warning"]
@@ -152,10 +190,18 @@ def _judge(
 
 
 def _plan(connection: Connection, scoped: AuthContext, mode: str, found) -> Any:
-    """LOT이면 다음 공정·투입 수량·검사 항목까지 함께 준다 — 현장이 수량을 맞히지 않게."""
-    if mode != "PRODUCTION" or found is None or found.get("kind") != "LOT":
+    """현장이 수량과 번호를 맞히지 않게, 스캔과 함께 **다음에 할 일**을 준다.
+
+    생산은 LOT 하나로 다음 공정·투입 수량·검사 항목이 정해지고, 창고는 그 바코드가 걸린
+    열린 지시(적치·피킹·불출·검수·실사)의 줄이 그것이다.
+    """
+    if found is None or not found.get("found"):
         return None
-    return mes.pop_plan(connection, scoped, found["code"])
+    if mode == "PRODUCTION":
+        if found["kind"] != "LOT":
+            return None
+        return mes.pop_plan(connection, scoped, found["code"])
+    return wms.pop_plan(connection, scoped, found["kind"], found["code"])
 
 
 def scan(context: AuthContext, values: dict[str, Any], key: str):
@@ -166,7 +212,9 @@ def scan(context: AuthContext, values: dict[str, Any], key: str):
         barcode = values["barcode"]
         primary = values.get("primary", True)
         found = _look(connection, scoped, terminal["mode"], barcode)
-        kind, result, message = _judge(found, values["entry_kinds"], primary)
+        kind, result, message = _judge(
+            found, values["entry_kinds"], primary, SOLUTION[terminal["mode"]]
+        )
         scan_id = connection.execute(
             text(
                 "INSERT INTO pop.scan (workspace_id, generation_id, session_id, "
@@ -199,8 +247,10 @@ def scan(context: AuthContext, values: dict[str, Any], key: str):
     return action(MODULE, context, "pop.scan.create", key, values, run, 201)
 
 
-def _lines(entry_kind: str, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    kind = LINE_KIND.get(entry_kind)
+def _lines(
+    solution: str, entry_kind: str, lines: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    kind = LINE_KIND[solution].get(entry_kind)
     if lines and kind is None:
         raise _invalid("lines", "이 입력에는 명세를 붙이지 않습니다.")
     return [{**line, "line_kind": kind} for line in lines]
@@ -213,17 +263,19 @@ def confirm(context: AuthContext, values: dict[str, Any], key: str):
         terminal, session = _open_session(connection, scoped, values["terminal_code"])
         entry_kind = values["entry_kind"]
         solution = SOLUTION[terminal["mode"]]
-        for name in REQUIRED[entry_kind]:
+        if entry_kind not in PRIMARY[solution]:
+            raise _invalid("entryKind", "이 단말에서 할 수 있는 입력이 아닙니다.")
+        for name in REQUIRED[solution][entry_kind]:
             if values.get(name) in (None, ""):
                 raise _invalid(name, "이 입력에는 필요한 값입니다.")
-        primary_value = values[PRIMARY[entry_kind]]
+        primary_value = values[PRIMARY[solution][entry_kind]]
         found = _look(connection, scoped, terminal["mode"], primary_value)
-        _, result, message = _judge(found, [entry_kind], True)
+        _, result, message = _judge(found, [entry_kind], True, solution)
         if result == "REJECT":
             raise ApiError(
                 409, "PRECONDITION_NOT_MET", message, {"reason": "SCAN_REJECTED"}
             )
-        lines = _lines(entry_kind, values.get("lines") or [])
+        lines = _lines(solution, entry_kind, values.get("lines") or [])
         entry_no = connection.execute(
             text(
                 "WITH s AS (SELECT 'PE-' || to_char(clock_timestamp() AT TIME ZONE "
