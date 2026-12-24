@@ -29,6 +29,7 @@ from fs.common.modules import BUSINESS_SCHEMAS, MODULE_KEYS
 from fs.erp.tax import NO_BUSINESS_NO
 from seed.hr import seed_hr
 from seed.gw import seed_gw
+from seed.pop import seed_pop
 
 Row = dict[str, Any]
 
@@ -187,6 +188,7 @@ class SeedWriter:
             "spc",
             "gw",
             "cmms",
+            "pop",
         ):
             self.metadata.reflect(connection, schema=schema)
         self.counts: dict[str, int] = defaultdict(int)
@@ -309,6 +311,7 @@ def create_template(
         {"w": workspace_id, "g": generation_id},
     )
     seed_gw(writer)
+    seed_pop(writer)
     normalize_created_at(connection, workspace_id, generation_id, seed_date)
     return workspace_id, generation_id, dict(writer.counts)
 
@@ -598,6 +601,63 @@ def _plans_and_mes(writer: SeedWriter) -> dict[str, Any]:
                 "equipment_id": equipment[row["code"]],
             }
             for row in book["equipment"]
+        ],
+    )
+    # 바코드가 없는 값들 — 현장 단말(T-04·T-08·T-09)이 큰 버튼으로 고른다. 화면(M-16·M-26)에서
+    # 등록할 수도 있지만, 비어 있으면 그 세 화면이 아무것도 할 수 없어 예제로 깔아 둔다.
+    writer.add(
+        "mes.defect_code",
+        [
+            {"code": code, "name": name, "category": category, "is_active": True}
+            for code, name, category in (
+                ("D-SHORT", "미성형", "FUNCTION"),
+                ("D-BURR", "버 발생", "APPEARANCE"),
+                ("D-DIM", "치수 벗어남", "DIMENSION"),
+                ("D-SCRATCH", "긁힘", "APPEARANCE"),
+            )
+        ],
+        "code",
+    )
+    writer.add(
+        "mes.reason_code",
+        [
+            {
+                "category": "DOWNTIME",
+                "code": code,
+                "name": name,
+                "planned": planned,
+                "is_active": True,
+            }
+            for code, name, planned in (
+                ("DT-MAT", "자재 대기", False),
+                ("DT-MOLD", "금형 교체", True),
+                ("DT-FAIL", "설비 고장", False),
+                ("DT-CHECK", "정기 점검", True),
+            )
+        ],
+        ("category", "code"),
+    )
+    # 공정 공통 기준(item_id NULL). 품목별 기준은 화면에서 더한다.
+    writer.add(
+        "mes.inspection_item",
+        [
+            {
+                "process_id": processes[process],
+                "item_id": None,
+                "seq": seq,
+                "name": name,
+                "method": method,
+                "lower_limit": low,
+                "upper_limit": high,
+                "unit": unit,
+                "is_active": True,
+            }
+            for process, seq, name, method, low, high, unit in (
+                ("INJ", 1, "외경", "RANGE", Decimal("9.9"), Decimal("10.1"), "mm"),
+                ("INJ", 2, "중량", "RANGE", Decimal("11.5"), Decimal("12.5"), "g"),
+                ("ASM", 1, "조립 상태", "PASS_FAIL", None, None, None),
+                ("INS", 1, "외관", "PASS_FAIL", None, None, None),
+            )
         ],
     )
     routes: dict[str, int] = {}
@@ -3553,6 +3613,21 @@ def _wms(writer: SeedWriter) -> None:
         ],
         "code",
     )
+    # 불출이 자재를 내려놓는 자리. 창고 밖이지만 재고 원장이 끝나는 곳이라 위치 대장에 둔다.
+    locations |= writer.add(
+        "wms.storage_location",
+        [
+            {
+                "warehouse_id": houses["WH-RAW"],
+                "code": "R-LINE",
+                "name": "생산 라인",
+                "is_default": False,
+                "is_active": True,
+                "location_type": "LINE",
+            }
+        ],
+        "code",
+    )
     codes = ("RM-PBT", "RM-PIN", "FG-C100", "FG-C200", "FG-T300")
     wms_items = writer.add(
         "wms.item",
@@ -3740,6 +3815,62 @@ def _wms(writer: SeedWriter) -> None:
             {**m, "document_id": doc_id, "line_no": n} for n, m in enumerate(moves, 1)
         ]
     writer.add("wms.stock_move", move_rows)
+    # LOT 대장. 재고에는 LOT 번호가 적혀 있는데 대장이 비어 있으면 **창고 스캔이 그 LOT을
+    # "등록되지 않은 바코드"로 거부한다**(POP T-11~T-15). 원장에 나온 LOT을 그대로 세운다.
+    first_seen: dict[str, tuple[int, date]] = {}
+    for row in move_rows:
+        lot = row.get("lot_no")
+        if lot is None:
+            continue
+        on = row["moved_at"].astimezone(SEOUL).date()
+        if lot not in first_seen or on < first_seen[lot][1]:
+            first_seen[lot] = (row["item_id"], on)
+    writer.add(
+        "wms.lot",
+        [
+            {
+                "item_id": item_id,
+                "lot_no": lot,
+                "origin": "MES",
+                "received_on": on,
+                "expiry_date": None,
+                "supplier_lot_no": None,
+                "status": "AVAILABLE",
+            }
+            for lot, (item_id, on) in sorted(first_seen.items())
+        ],
+        "lot_no",
+    )
+    # 열린 불출 요청 하나. 생산 라인이 자재를 기다리는 상태라 T-02·T-13이 할 일을 보여 준다.
+    request_no = f"IR-{seed_date:%Y%m%d}-001"
+    request = writer.add(
+        "wms.issue_request",
+        [
+            {
+                "request_no": request_no,
+                "work_order_no": None,
+                "line_location_id": locations["R-LINE"],
+                "needed_at": at(seed_date, 0, 9),
+                "status": "OPEN",
+                "created_at": at(seed_date, -1, 16),
+            }
+        ],
+        "request_no",
+    )[request_no]
+    writer.add(
+        "wms.issue_request_line",
+        [
+            {
+                "issue_request_id": request,
+                "line_no": n,
+                "item_id": wms_items[code],
+                "qty": Decimal(qty),
+                "issued_qty": None,
+                "created_at": at(seed_date, -1, 16),
+            }
+            for n, (code, qty) in enumerate([("RM-PBT", "50"), ("RM-PIN", "2000")], 1)
+        ],
+    )
     from seed.wms_extension import append_examples
 
     append_examples(writer, houses, locations, wms_items)

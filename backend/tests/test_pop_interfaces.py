@@ -15,7 +15,9 @@ from fs.pop import interface as pop
 from fs.wms import interface as wms
 from sqlalchemy import text
 
-SEEDS = ("pop", "mes", "wms")
+# POP 시드는 쓰지 않는다 — 이 검사가 단말·작업자·호출을 직접 깔아 경계를 본다.
+SEEDS = ("mes", "wms")
+EMPTY_MODULES = ("pop",)
 
 
 @pytest.fixture

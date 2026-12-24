@@ -26,6 +26,7 @@ SOLUTION_PAGES = {
     "bems": "/api/v1/bems/dashboard",
     "spc": "/api/v1/spc/dashboard",
     "gw": "/api/v1/gw/dashboard",
+    "pop": "/api/v1/pop/terminals",
 }
 
 
@@ -33,6 +34,8 @@ def _open_all_solutions(client: TestClient) -> None:
     for path in SOLUTION_PAGES.values():
         assert client.get(path).status_code == 200, path
     # CMMS는 아직 API가 없다(W3). 시드도 없으므로 행 수에 영향 없다.
+    # 시드가 든 솔루션은 **모두 여기 있어야 한다** — 빠뜨리면 그 행이 복사되지 않아
+    # "모두 열면 전체 복사와 같다"가 거짓이 된다(POP-1g에서 pop을 더했다).
 
 
 def _schema_count(
@@ -242,11 +245,11 @@ def test_guest_entry_and_copy_count(common_env: CommonEnv) -> None:
     assert _schema_count(engine, "mes", workspace_id, generation_id) == 0
     _open_all_solutions(guest)
     # FS-028c SPC 시드 +2,752, gw·cmms·hr 모듈 행 +3 → 기본14,677 + 모듈 행 수 (모두 열면 전체 복사와 같다)
-    assert _business_count(engine, workspace_id, generation_id) == 16275 + len(
+    assert _business_count(engine, workspace_id, generation_id) == 16311 + len(
         MODULE_KEYS
     ) + sum(GW_COUNTS.values())
     _open_all_solutions(guest)  # 두 번 열어도 다시 복사하지 않는다
-    assert _business_count(engine, workspace_id, generation_id) == 16275 + len(
+    assert _business_count(engine, workspace_id, generation_id) == 16311 + len(
         MODULE_KEYS
     ) + sum(GW_COUNTS.values())
 
@@ -264,7 +267,7 @@ def test_guest_entry_and_copy_count(common_env: CommonEnv) -> None:
         MODULE_KEYS
     )
     _open_all_solutions(guest)
-    assert _business_count(engine, workspace_id, reset_generation_id) == 16275 + len(
+    assert _business_count(engine, workspace_id, reset_generation_id) == 16311 + len(
         MODULE_KEYS
     ) + sum(GW_COUNTS.values())
     with engine.connect() as connection:

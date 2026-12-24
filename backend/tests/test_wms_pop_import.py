@@ -16,6 +16,9 @@ from test_wms_reservations import post, receiving_env, reserve
 
 __all__ = ["receiving_env"]
 
+# POP 시드(단말·작업자·호출)는 쓰지 않는다 — 이 검사가 같은 코드를 직접 깐다.
+EMPTY_MODULES = ("pop",)
+
 POP = "/api/v1/pop"
 
 

@@ -112,10 +112,12 @@ def test_lots_filters_by_item_code(scoped):
         every = wms.lots(c, context)
         one = wms.lots(c, context, item["item_code"])
         assert wms.lots(c, context, "없는품목") == []
-    assert len(every) == len(one) == 1
-    assert one[0]["lotNo"] == "QMS-TEST-LOT"
-    assert one[0]["origin"] == "RECEIPT" and one[0]["status"] == "AVAILABLE"
-    assert one[0]["receivedOn"] == "2026-09-20" and one[0]["expiryDate"] is None
+    # 시드에도 LOT 대장이 있다(POP-1g). 거르기가 좁히는지와 넣은 줄의 값만 본다.
+    assert 0 < len(one) < len(every)
+    assert all(row["itemCode"] == item["item_code"] for row in one)
+    mine = next(row for row in one if row["lotNo"] == "QMS-TEST-LOT")
+    assert mine["origin"] == "RECEIPT" and mine["status"] == "AVAILABLE"
+    assert mine["receivedOn"] == "2026-09-20" and mine["expiryDate"] is None
 
 
 def _defect_code(connection, context, code: str) -> int:

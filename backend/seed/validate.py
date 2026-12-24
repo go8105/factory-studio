@@ -24,6 +24,9 @@ EXPECTED_COUNTS = {
     "mes.item_unit_conversion": 1,
     "mes.process": 3,
     "mes.process_equipment": 8,
+    "mes.defect_code": 4,
+    "mes.reason_code": 4,
+    "mes.inspection_item": 4,
     "mes.route_version": 4,
     "mes.route_step": 10,
     "mes.bom_version": 4,
@@ -115,11 +118,14 @@ EXPECTED_COUNTS = {
     "qms.inspection_value": 68,
     "qms.quality_hold": 2,
     "wms.warehouse": 2,
-    "wms.storage_location": 8,
+    "wms.storage_location": 9,
     "wms.item": 5,
     "wms.item_unit_conversion": 1,
     "wms.stock_document": 41,
     "wms.stock_move": 57,
+    "wms.lot": 10,
+    "wms.issue_request": 1,
+    "wms.issue_request_line": 2,
     "wms.inbound_notice": 5,
     "wms.inbound_notice_line": 5,
     "wms.stock_reservation": 3,
@@ -158,6 +164,10 @@ EXPECTED_COUNTS = {
     "hr.bonus_rule": 1,
     "hr.payroll_run": 1,
     "hr.payslip": 10,
+    "pop.terminal": 3,
+    "pop.operator": 3,
+    "pop.session": 2,
+    "pop.call": 2,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
 # 행 수가 기준일에 따라 달라지는 표(달의 길이·기준일까지의 날짜). V-HR에서 규칙으로 본다.
@@ -182,7 +192,7 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16384 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16420 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")

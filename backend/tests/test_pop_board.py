@@ -18,6 +18,11 @@ from test_wms_pop_import import (
 )
 from test_wms_pop_import import _scan as _wscan
 
+# POP 시드(단말·작업자·호출)는 쓰지 않는다 — 이 검사가 같은 코드를 직접 깐다.
+# SEEDS에서 빼야 복사되지 않고, EMPTY_MODULES로 표시해야 지연 복사도 막는다.
+SEEDS = ("mes", "wms")
+EMPTY_MODULES = ("pop",)
+
 BASE = "/api/v1/pop"
 
 __all__ = ["floor", "receiving_env", "standing", "station"]

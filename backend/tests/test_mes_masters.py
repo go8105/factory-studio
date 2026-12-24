@@ -65,7 +65,9 @@ def test_defect_code_is_unique_and_filtered_by_category(mes):
         201,
     )
     appearance = _ok(client.get(f"{M}/defect-codes", params={"category": "APPEARANCE"}))
-    assert [row["code"] for row in appearance] == ["SCR"]
+    codes = [row["code"] for row in appearance]
+    # 시드에도 외관 불량이 있다(POP-1g). 거르기가 맞는지만 본다.
+    assert "SCR" in codes and "DIM1" not in codes
 
 
 def test_planned_stop_belongs_to_downtime_only(mes):
@@ -205,13 +207,14 @@ def test_range_inspection_needs_limits_and_unit(mes):
     client, created = mes
     process = _ok(client.get(f"{M}/processes"))[0]
     item = _ok(client.get(f"{M}/items"))[0]
+    # 순번 1·2는 시드가 쓴다(POP-1g 공정 공통 기준). 비어 있는 번호로 본다.
     base = {"processId": process["id"], "name": "하우징 높이", "method": "RANGE"}
     assert (
-        _post(client, created, "/inspection-items", {**base, "seq": 1}).status_code
+        _post(client, created, "/inspection-items", {**base, "seq": 9}).status_code
         == 400
     )
     no_unit = _post(
-        client, created, "/inspection-items", {**base, "seq": 1, "lowerLimit": "9.8"}
+        client, created, "/inspection-items", {**base, "seq": 9, "lowerLimit": "9.8"}
     )
     assert no_unit.status_code == 400
     assert "unit" in no_unit.json()["error"]["details"]["fields"]
@@ -219,7 +222,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
         client,
         created,
         "/inspection-items",
-        {**base, "seq": 1, "lowerLimit": "10.2", "upperLimit": "9.8", "unit": "mm"},
+        {**base, "seq": 9, "lowerLimit": "10.2", "upperLimit": "9.8", "unit": "mm"},
     )
     assert flipped.status_code == 400
     made = _ok(
@@ -227,7 +230,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
             client,
             created,
             "/inspection-items",
-            {**base, "seq": 1, "lowerLimit": "9.8", "upperLimit": "10.2", "unit": "mm"},
+            {**base, "seq": 9, "lowerLimit": "9.8", "upperLimit": "10.2", "unit": "mm"},
         ),
         201,
     )
@@ -239,7 +242,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
         "/inspection-items",
         {
             "processId": process["id"],
-            "seq": 2,
+            "seq": 10,
             "name": "외관",
             "method": "PASS_FAIL",
             "unit": "mm",
@@ -253,7 +256,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
             "/inspection-items",
             {
                 "processId": process["id"],
-                "seq": 2,
+                "seq": 10,
                 "name": "외관",
                 "method": "PASS_FAIL",
             },
@@ -268,7 +271,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
             "/inspection-items",
             {
                 "processId": process["id"],
-                "seq": 2,
+                "seq": 10,
                 "name": "다른 항목",
                 "method": "PASS_FAIL",
             },
@@ -284,7 +287,7 @@ def test_range_inspection_needs_limits_and_unit(mes):
             {
                 "processId": process["id"],
                 "itemId": item["id"],
-                "seq": 2,
+                "seq": 10,
                 "name": "품목 전용 점검",
                 "method": "PASS_FAIL",
             },
