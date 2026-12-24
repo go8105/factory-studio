@@ -1,5 +1,5 @@
 {
-  "task": "POP-1a",
+  "task": "POP-1e",
   "validation": "정적 메타데이터 검증 + FS-013 R1~R6",
   "database_applied": false,
   "tables": 305,
@@ -21,7 +21,7 @@
   "columns": 3525,
   "foreign_keys": 775,
   "constraints_and_policies": 2208,
-  "source_sha256": "533c03c1ceede37a532460cc7de20a3f9d012038446349aa376565767c4ffcff",
+  "source_sha256": "33617b9e107c0aae3d9747ed8cada3031f783ad60d7bea0944849cf6b4f70896",
   "errors": [],
   "not_tested": [
     "실제 DDL 적용",

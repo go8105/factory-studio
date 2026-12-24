@@ -28,7 +28,7 @@ type Extra =
       kind: "pick";
       name: string;
       label: string;
-      from: keyof Lookups | "timing";
+      from: keyof Lookups | "timing" | "shortage";
     }
   | { kind: "defects" }
   | { kind: "inspect" }
@@ -54,6 +54,13 @@ const TIMING = [
   { code: "FIRST", name: "초물" },
   { code: "MIDDLE", name: "중물" },
   { code: "LAST", name: "종물" },
+];
+// 예정보다 적게 받으면 WMS가 사유를 요구한다. 핸디 단말에서 한국어를 치게 하지 않는다 —
+// 코드가 곧 적히는 문장이다(WMS는 자유 글자를 받는다).
+const SHORTAGE = [
+  { code: "파손·불량", name: "파손·불량" },
+  { code: "미입고", name: "미입고" },
+  { code: "거래처 출하 부족", name: "출하 부족" },
 ];
 
 export const SPECS: Record<string, ScanSpec> = {
@@ -188,10 +195,11 @@ export const SPECS: Record<string, ScanSpec> = {
         extras: [
           { kind: "task", label: "입고 예정" },
           { kind: "qty", label: "합격 수량", name: "qty" },
+          { kind: "pick", name: "note", label: "부족 사유", from: "shortage" },
         ],
       },
     ],
-    hint: "예정 수량보다 적게 받으면 모자란 만큼이 부족분이 됩니다. 예정의 줄이 다 차면 WMS가 검수를 확정합니다.",
+    hint: "예정보다 적게 받으면 모자란 만큼이 부족분이 되고, 사유를 함께 골라야 합니다. 예정의 줄이 다 차면 WMS가 검수를 확정합니다.",
   },
   putaway: {
     id: "T-11",
@@ -523,7 +531,12 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
       );
     }
     if (item.kind === "pick") {
-      const list = item.from === "timing" ? TIMING : codes[item.from];
+      const list =
+        item.from === "timing"
+          ? TIMING
+          : item.from === "shortage"
+            ? SHORTAGE
+            : codes[item.from];
       return (
         <div
           className="pop-pick"

@@ -1,3 +1,18 @@
+## 2026-12-24 POP-1e — 창고 스캔 T-10~T-15·W-16 가져오기 (다음: POP-1f 내 입력·호출·현황판·일보)
+
+- **브랜치**: `pop-1e` (main `a21b2c7` 기준). **담당**: Claude Code. **마이그레이션 1건(pop2)·시드 없음.**
+- **끝난 것**: 창고 스캔 여섯 화면(같은 엔진에 선언만) · W-16 POP 가져오기(보류 해제) · 백엔드 `fs/wms/pop_import.py` · `wms.interface.pop_plan` · WMS `apply_*` 다섯 개 추출 · 도움말 7편. 전체 메뉴 **198**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **POP-1f 내 작업 목록(T-02)·내 입력·취소·재제출(T-17)·호출(T-16·T-22)·현황판(T-19)·일보(T-18)·스캔 원장 조회(T-21).** 교차 조회 두 개가 아직 없다 — MES `released_work_orders`와 WMS `pending_tasks(location)`. T-17 취소는 `pop.entry.cancels_entry_id`를 쓰고, 가져오기 양쪽에 이미 CANCEL 가지가 있다(지금은 "취소 처리했습니다"로 거부만 적는다).
+- **주의**:
+  - **창고 스캔 하나는 지시의 한 줄이다.** WMS는 지시를 통째로 확정하므로, 검수·피킹·불출은 `accepted_qty`·`picked_qty`·`issued_qty`에 줄을 채우고 **다 차면** `apply_*`를 부른다. 1f에서 취소를 넣을 때 **이미 채운 줄을 되돌리는 것**이 숙제다(지금은 되돌리지 않는다).
+  - **규칙을 두 번 적지 말 것.** `receiving.apply_inspect`·`apply_putaway`·`picks.apply_pick`·`issues.apply_issue`·`counts.apply_count`가 화면과 가져오기의 공용 몸통이다. MES 쪽 `execution.apply_*`·`packing.apply_*`와 같은 모양이다.
+  - **`RECEIVE`·`ISSUE`는 생산과 창고에서 뜻이 다르다.** `fs/pop/entries.py`의 `PRIMARY`·`REQUIRED`·`KIND_LABEL`은 솔루션별 두 층이고, 프런트는 `entryLabel(mode, kind)`다. 종류 이름만으로 부르면 틀린다.
+  - **스키마 머리말을 바꾸면 목표 설계의 `base_task`도 함께 바꿀 것.** `tools/validate_db_design.py`의 `gate_task`가 둘을 맞춰 보고, CI 1단계 `test_dsn00`이 막는다(1e에서 한 번 당했다).
+  - **DB CHECK에 걸리기 전에 현장 말로 막을 것.** `inbound_notice_line`은 부족분이 있으면 `reason`을 요구한다 — 그대로 두면 "WMS 규칙에 맞지 않아…"라는 뭉뚱그린 거부가 현장에 간다. 1d의 공정 입고 중복과 같은 자리다.
+  - **시드에 `wms.lot` 행이 없다.** 재고에는 LT-0007 같은 LOT이 있지만 LOT 대장에 없어 창고 스캔이 "등록되지 않은 바코드"로 거부한다. **1g 시드의 첫 줄**이다(MES 불량 코드·비가동 사유·공정 검사 기준과 같은 묶음).
+  - **T-11 적치는 LOT 추적 품목만** 쓸 수 있다. 예제 원자재가 `lotTracked=false`라 적치 작업에 LOT이 없다 — 1g 시드에서 LOT 추적 자재를 넣는다.
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `DATABASE_URL=<base>/<그 DB> TEST_DATABASE_URL=<같은 값> uv run --project backend pytest backend/tests/test_wms_pop_import.py -q`(저장소 뿌리에서), 프런트는 `npm --prefix frontend test -- src/pop`. 브라우저는 `preview_start backend|frontend` 뒤 새 게스트 공간 → `/pop/terminals`에서 **창고 모드** 단말·작업자 등록 → `/pop/station` → `/pop/receiving`(W-08에 도착·검수 대기인 예정의 품목 코드를 찍는다) → `/wms/pop-imports`.
+
 ## 2026-12-23 POP-1d — 생산 스캔 T-03~T-09·M-23 가져오기 (다음: POP-1e 창고 스캔 + WMS 가져오기)
 
 - **브랜치**: `pop-1d` (main `f787858` 기준). **담당**: Claude Code. **마이그레이션·시드 없음.**

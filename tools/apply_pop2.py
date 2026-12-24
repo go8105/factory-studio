@@ -43,6 +43,9 @@ def apply(schema: dict, stamp: bool) -> bool:
         schema["version"] = VERSION
         schema["task"] = TASK
         schema["date"] = DATE
+    # 목표 설계는 제품 설계의 작업 ID를 base_task로 따라간다(tools/validate_db_design.py).
+    if changed and not stamp:
+        schema["base_task"] = TASK
     return changed
 
 

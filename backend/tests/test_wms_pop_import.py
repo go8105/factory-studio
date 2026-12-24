@@ -193,6 +193,35 @@ def test_c_more_than_expected_is_rejected_in_wms_words(floor):
     assert "Violation" not in done["rejectReason"]
 
 
+def test_c2_short_receipt_needs_a_reason(floor):
+    """적게 받으면 WMS가 사유를 요구한다. 현장은 고른 사유 하나를 메모로 보낸다."""
+    env = floor
+    first = _notice(env, [_line(env, qty="10")])
+    _scan(env, "RM-PBT", ["RECEIVE"])
+    bare = _confirm(env, "RECEIVE", itemCode="RM-PBT", docNo=first["noticeNo"], qty="7")
+    assert _import(env)["rejected"] == 1
+    assert "사유" in _results(env)[bare["entryNo"]]["rejectReason"]
+
+    second = _notice(env, [_line(env, qty="10")])
+    _scan(env, "RM-PBT", ["RECEIVE"])
+    told = _confirm(
+        env,
+        "RECEIVE",
+        itemCode="RM-PBT",
+        docNo=second["noticeNo"],
+        qty="7",
+        note="미입고",
+    )
+    assert _import(env)["applied"] == 1
+    assert _results(env)[told["entryNo"]]["result"] == "APPLIED"
+    done = _ok(env[0].get(f"{W}/inbound-notices/{second['id']}"))
+    assert done["status"] == "INSPECTED"
+    assert [
+        (line["acceptedQty"], line["shortageQty"], line["reason"])
+        for line in done["lines"]
+    ] == [("7.000", "3.000", "미입고")]
+
+
 def test_d_putaway_moves_the_stock_to_where_it_was_scanned(floor):
     """검수가 낸 적치 작업을 현장이 끝낸다. 재고는 찍은 위치로 간다."""
     env = floor

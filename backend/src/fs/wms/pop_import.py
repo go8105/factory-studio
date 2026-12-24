@@ -132,6 +132,9 @@ def _receive(connection: Connection, scoped: AuthContext, entry) -> int:
     expected = Decimal(str(line["expected_qty"]))
     if accepted > expected:
         raise _reject(f"예정 수량({expected:.3f})보다 많이 받을 수 없습니다.")
+    # 부족분에는 사유가 있어야 한다(DB CHECK). 제약이 터지기 전에 **현장 말로** 막는다.
+    if accepted < expected and not (entry.get("note") or "").strip():
+        raise _reject("예정보다 적게 받았습니다. 부족 사유를 함께 고르세요.")
     connection.execute(
         text(
             "UPDATE wms.inbound_notice_line SET accepted_qty=:a, quarantined_qty=0, "
