@@ -60,17 +60,19 @@ def seed_pop(writer: Any) -> None:
         ],
         "code",
     )
-    # 사출 단말에 한 사람이 서 있다 — 방문자는 T-01을 거치지 않고 바로 찍어 볼 수 있다.
-    # 조립·창고 단말은 비워 둔다. 시작·교대 화면이 할 일이 없으면 그것도 빈 화면이다.
+    # 생산 단말 둘에 사람이 서 있다 — 방문자는 T-01을 거치지 않고 바로 찍어 볼 수 있다.
+    # **창고 단말은 비워 둔다**: 시작·교대 화면도 할 일이 없으면 빈 화면이고, 교대는
+    # 거기서 해 봐야 한다.
     writer.add(
         "pop.session",
         [
             {
-                "terminal_id": terminals["T-INJ1"],
-                "operator_id": operators["OP-1001"],
+                "terminal_id": terminals[terminal],
+                "operator_id": operators[operator],
                 "started_at": at(day, 0, 8),
                 "ended_at": None,
             }
+            for terminal, operator in (("T-INJ1", "OP-1001"), ("T-ASM1", "OP-1002"))
         ],
     )
     writer.add(

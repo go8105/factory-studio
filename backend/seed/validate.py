@@ -166,7 +166,7 @@ EXPECTED_COUNTS = {
     "hr.payslip": 10,
     "pop.terminal": 3,
     "pop.operator": 3,
-    "pop.session": 1,
+    "pop.session": 2,
     "pop.call": 2,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
@@ -192,7 +192,7 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16419 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16420 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")
