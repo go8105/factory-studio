@@ -105,6 +105,9 @@ WMS_TABLES = (
     "stock_reservation_line",
     "stock_reservation",
     "source_claim",
+    # 품목·위치를 붙잡는 줄은 그 앞에 지운다(POP-1g 시드가 열린 불출 요청을 깐다).
+    "issue_request_line",
+    "issue_request",
     "inbound_notice_line",
     "inbound_notice",
     "stock_move",

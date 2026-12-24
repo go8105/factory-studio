@@ -8,6 +8,9 @@ from uuid import uuid4
 
 import pytest
 
+# POP 시드(단말·작업자·호출)는 쓰지 않는다 — 이 검사가 같은 코드를 직접 깐다.
+EMPTY_MODULES = ("pop",)
+
 POP = "/api/v1/pop"
 MES = "/api/v1/mes"
 
@@ -167,7 +170,8 @@ def test_f_inspection_values_are_judged_by_mes_limits(standing):
         f"{MES}/inspection-items",
         {
             "processId": lot["running"]["processId"],
-            "seq": 1,
+            # 순번 1·2는 시드가 쓴다(POP-1g). 비어 있는 번호로 본다.
+            "seq": 9,
             "name": "외경",
             "method": "RANGE",
             "lowerLimit": "9.9",
@@ -183,7 +187,7 @@ def test_f_inspection_values_are_judged_by_mes_limits(standing):
             "entryKind": "INSPECT",
             "lotNo": lot["lotNo"],
             "reasonCode": "FIRST",
-            "lines": [{"code": "1", "value": "10.4"}],
+            "lines": [{"code": "9", "value": "10.4"}],
         },
     )
     assert _import(client, created)["applied"] == 1
