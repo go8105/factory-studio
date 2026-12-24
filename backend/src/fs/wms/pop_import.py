@@ -113,6 +113,9 @@ def _receive(connection: Connection, scoped: AuthContext, entry) -> int:
         entry,
         "입고 예정",
     )
+    # 품목만으로 줄을 고른다 — 현장은 품목 바코드를 찍지 예정 줄 번호를 찍지 않는다.
+    # 같은 품목이 LOT만 달리해 두 줄이면 **앞 줄부터** 채운다. 줄별로 가리려면 LOT 라벨이
+    # 있어야 하는데, 입고 검수 시점에는 아직 LOT이 붙기 전이다.
     line = _one(
         connection,
         scoped,
@@ -339,17 +342,16 @@ def _count(connection: Connection, scoped: AuthContext, entry) -> int:
     )
     if not entry["lines"]:
         raise _reject("센 수량이 없습니다.")
-    counts.apply_count(
-        connection,
-        scoped,
-        order["id"],
-        {
-            "lines": [
-                {"line_id": int(line["code"]), "counted_qty": line["value"] or "0"}
-                for line in entry["lines"]
-            ]
-        },
-    )
+    lines = []
+    for line in entry["lines"]:
+        # 명세의 code는 실사 줄 번호다. 글자가 섞이면 **그 입력만** 거부한다 —
+        # 여기서 ValueError가 나면 가져오기 전체가 500으로 멈춘다.
+        if not line["code"].isdigit():
+            raise _reject("실사 명세가 올바르지 않습니다.")
+        lines.append(
+            {"line_id": int(line["code"]), "counted_qty": line["value"] or "0"}
+        )
+    counts.apply_count(connection, scoped, order["id"], {"lines": lines})
     return order["id"]
 
 
