@@ -1,12 +1,15 @@
 // DSN-22 1c 현장 단말: T-01 시작·교대, T-20 단말·작업자 관리
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { mount } from "./test-support";
 
 it("아무도 서 있지 않으면 바코드를 찍으라고 말한다", async () => {
   mount("/pop/station");
   expect(await screen.findByText("작업자 바코드를 찍으세요")).toBeVisible();
-  expect(screen.getByLabelText("작업자 바코드")).toHaveFocus();
+  // 커서는 자료가 온 뒤 다시 잡힌다. 병렬 실행에서는 그 사이를 기다려야 한다.
+  await waitFor(() =>
+    expect(screen.getByLabelText("작업자 바코드")).toHaveFocus(),
+  );
 });
 
 it("서 있는 사람은 크게, 언제부터인지와 함께 보인다", async () => {
