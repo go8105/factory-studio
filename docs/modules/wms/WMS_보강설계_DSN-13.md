@@ -214,7 +214,7 @@
 
 > 넘길 것: **POP(신규)** 창고 스캔 원장·`confirmed_entries` 창고 종류 · **QMS(DSN-14)** 수입 검사 판정 → 격리 해제/불량(F18) · **TMS(신규)** 출고장 피킹 완료 → 배차.
 
-> POP DSN-22 반영(2026-10-05): 가져오기 종류에 CANCEL 추가, WMS는 `pop_results(entry_nos)`·`pending_tasks(location)`도 제공한다.
+> POP DSN-22 반영(2026-10-05): 가져오기 종류에 CANCEL 추가, WMS는 `pop_results(entry_nos)`·`pop_tasks(location)`도 제공한다(공통 `pending_tasks`와 이름이 겹쳐 DSN-90 C4에서 개명). `pop_plan(kind, code)`은 POP-1e, `pop_tasks`는 POP-1f에서 넣었다 — 구역 아래 랙·칸까지 모으고, 생산 불출만 구역으로 가르지 않는다.
 
 > TMS DSN-23 반영(2026-10-05): 조달 운송은 TMS 소관 — 입고 예정의 차량·도착은 TMS `inbound_arrivals`를 읽어 채운다(수동 유지). WMS는 `picked_shipments`·`inbound_notices(open=True)`를 제공한다.
 

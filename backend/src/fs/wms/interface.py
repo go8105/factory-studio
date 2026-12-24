@@ -519,3 +519,96 @@ def pop_plan(
                 }
             )
     return {"found": True, "tasks": tasks}
+
+
+# 창고 단말의 "내 작업 목록"(POP T-02). 스캔(`pop_plan`)은 바코드 하나로 묻지만 여기서는
+# **구역 하나로** 묻는다 — 단말이 선 자리에서 지금 할 일이 무엇인지. 단말 위치가 구역이면
+# 그 아래 랙·칸의 일까지 모은다.
+_HERE = """
+WITH RECURSIVE here AS (
+  SELECT id FROM wms.storage_location
+   WHERE workspace_id=:w AND generation_id=:g AND code=:code
+  UNION ALL
+  SELECT l.id FROM wms.storage_location l JOIN here h ON l.parent_location_id=h.id
+   WHERE l.workspace_id=:w AND l.generation_id=:g
+)
+"""
+_AREA_TASKS = (
+    _HERE
+    + """
+SELECT 'PUTAWAY' entry_kind, t.task_no doc_no, NULL::int line_no, i.item_code,
+       i.name item_name, i.base_unit, t.lot_no, t.qty, f.code from_code, s.code to_code
+FROM wms.putaway_task t
+JOIN wms.item i ON i.workspace_id=t.workspace_id AND i.generation_id=t.generation_id
+ AND i.id=t.item_id
+JOIN wms.storage_location f ON f.workspace_id=t.workspace_id
+ AND f.generation_id=t.generation_id AND f.id=t.from_location_id
+LEFT JOIN wms.storage_location s ON s.workspace_id=t.workspace_id
+ AND s.generation_id=t.generation_id AND s.id=t.suggested_location_id
+WHERE t.workspace_id=:w AND t.generation_id=:g AND t.status='OPEN'
+  AND (t.from_location_id IN (SELECT id FROM here)
+       OR t.suggested_location_id IN (SELECT id FROM here))
+UNION ALL
+SELECT 'PICK', o.pick_no, l.line_no, i.item_code, i.name, i.base_unit, l.lot_no, l.qty,
+       f.code, NULL::varchar
+FROM wms.pick_line l
+JOIN wms.pick_order o ON o.workspace_id=l.workspace_id
+ AND o.generation_id=l.generation_id AND o.id=l.pick_order_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location f ON f.workspace_id=l.workspace_id
+ AND f.generation_id=l.generation_id AND f.id=l.location_id
+WHERE l.workspace_id=:w AND l.generation_id=:g AND o.status='OPEN'
+  AND l.picked_qty IS NULL AND l.location_id IN (SELECT id FROM here)
+UNION ALL
+SELECT 'ISSUE', r.request_no, l.line_no, i.item_code, i.name, i.base_unit, NULL::varchar,
+       l.qty, NULL::varchar, f.code
+FROM wms.issue_request_line l
+JOIN wms.issue_request r ON r.workspace_id=l.workspace_id
+ AND r.generation_id=l.generation_id AND r.id=l.issue_request_id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+JOIN wms.storage_location f ON f.workspace_id=r.workspace_id
+ AND f.generation_id=r.generation_id AND f.id=r.line_location_id
+WHERE l.workspace_id=:w AND l.generation_id=:g AND r.status='OPEN'
+  AND l.issued_qty IS NULL
+ORDER BY 1, 2, 3
+"""
+)
+
+
+def pop_tasks(
+    connection: Connection, scoped: AuthContext, location_code: str, limit: int = 50
+) -> list[dict[str, Any]] | None:
+    """그 구역에서 기다리는 적치·피킹·불출 `[{entryKind, docNo, …}]`. WMS 꺼짐이면 None.
+
+    생산 불출은 **구역으로 거르지 않는다** — 불출 요청은 받을 자리(생산 라인)만 적고 어느
+    LOT을 어디서 뺄지는 WMS가 선입선출로 고른다. 그래서 창고 전체의 일이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(_AREA_TASKS + " LIMIT :limit"),
+        {
+            "w": scoped.workspace_id,
+            "g": scoped.generation_id,
+            "code": location_code,
+            "limit": limit,
+        },
+    ).mappings()
+    return [
+        {
+            "entryKind": r["entry_kind"],
+            "docNo": r["doc_no"],
+            "lineNo": r["line_no"],
+            "lineId": None,
+            "itemCode": r["item_code"],
+            "itemName": r["item_name"],
+            "lotNo": r["lot_no"],
+            "unit": r["base_unit"],
+            "qty": None if r["qty"] is None else f"{Decimal(str(r['qty'])):.3f}",
+            "fromLocation": r["from_code"],
+            "toLocation": r["to_code"],
+        }
+        for r in rows
+    ]

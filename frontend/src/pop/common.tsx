@@ -145,9 +145,11 @@ export type ImportResult = {
 export type Entry = {
   id: number;
   entryNo: string;
-  entryKind: EntryKind;
+  entryKind: EntryKind | "CANCEL";
   confirmedAt: string;
+  barcodeValue: string | null;
   lotNo: string | null;
+  equipmentCode: string | null;
   packingNo: string | null;
   itemCode: string | null;
   locationCode: string | null;
@@ -156,6 +158,14 @@ export type Entry = {
   qty: string | null;
   goodQty: string | null;
   defectQty: string | null;
+  unit: string | null;
+  reasonCode: string | null;
+  note: string | null;
+  /** 취소·재제출은 **번호로** 서로를 가리킨다. 지우지 않기 때문이다(F44). */
+  cancelsEntryNo: string | null;
+  resubmitOfEntryNo: string | null;
+  cancelledByEntryNo: string | null;
+  lineCount: number;
   importResult?: ImportResult | null;
 };
 
@@ -176,7 +186,121 @@ const LABELS: Record<string, string> = {
   "WAREHOUSE:ISSUE": "생산 불출",
   "WAREHOUSE:COUNT": "실사",
   "WAREHOUSE:MOVE": "위치 이동",
+  "PRODUCTION:CANCEL": "취소",
+  "WAREHOUSE:CANCEL": "취소",
 };
 
-export const entryLabel = (mode: Mode, kind: EntryKind) =>
+export const entryLabel = (mode: Mode, kind: EntryKind | "CANCEL") =>
   LABELS[`${mode}:${kind}`] ?? kind;
+
+/** 반영 결과 한 칸. 목록에 없는 번호는 **대기**다 — 거부와 구분해 보여 준다(F43). */
+export function Result({ entry }: { entry: Entry }) {
+  const done = entry.importResult;
+  if (!done) return <span className="muted">대기</span>;
+  if (done.result === "APPLIED") return <span>반영됨</span>;
+  return <span className="pop-reject">거부 — {done.rejectReason}</span>;
+}
+
+export type CallKind = "MATERIAL" | "QUALITY" | "MAINTENANCE" | "SUPERVISOR";
+export const CALL_LABEL: Record<CallKind, string> = {
+  MATERIAL: "자재",
+  QUALITY: "품질",
+  MAINTENANCE: "보전",
+  SUPERVISOR: "관리자",
+};
+export const CALL_STATUS = {
+  OPEN: "기다림",
+  ACK: "오는 중",
+  DONE: "끝남",
+} as const;
+
+export type Call = {
+  id: number;
+  callNo: string;
+  callKind: CallKind;
+  status: "OPEN" | "ACK" | "DONE";
+  raisedAt: string;
+  ackedAt: string | null;
+  doneAt: string | null;
+  responderName: string | null;
+  note: string | null;
+  terminalCode: string;
+  terminalName: string;
+  locationCode: string;
+  operatorCode: string;
+  operatorName: string;
+};
+
+/** 생산 단말의 할 일 한 줄 = **이 공정이 다음 단계인 LOT**(MES 발행 지시에서 온다). */
+export type WorkTask = {
+  orderNo: string;
+  itemCode: string;
+  itemName: string;
+  planQty: string;
+  unit: string;
+  planEndDate: string;
+  priority: number;
+  lotNo: string;
+  lotStatus: string;
+  sequenceNo: number;
+  processCode: string;
+  processName: string;
+  equipmentCode: string | null;
+  state: "WAITING" | "RUNNING";
+};
+export type TaskList = {
+  terminalCode: string;
+  terminalName: string;
+  mode: Mode;
+  locationCode: string;
+  /** 물어볼 솔루션이 꺼져 있다. "할 일이 없다"와 다르다. */
+  solutionOff: boolean;
+  tasks: (WorkTask | Task)[];
+};
+
+export type ReportRow = {
+  operatorCode: string;
+  operatorName: string | null;
+  entryKind: EntryKind;
+  entries: number;
+  qty: string | null;
+  goodQty: string | null;
+  defectQty: string | null;
+  applied: number;
+  rejected: number;
+  pending: number;
+};
+export type Report = {
+  terminalCode: string;
+  terminalName: string;
+  mode: Mode;
+  date: string;
+  rows: ReportRow[];
+};
+
+export type BoardLine = {
+  locationCode: string;
+  planQty: string | null;
+  lots: number;
+  running: number;
+  goodQty: string;
+  defectQty: string;
+  pending: number;
+  downtime: number;
+  calls: number;
+};
+export type Board = { date: string; lines: BoardLine[] };
+
+export type ScanRow = {
+  id: number;
+  scannedAt: string;
+  barcodeValue: string;
+  targetKind: string;
+  result: "OK" | "WARN" | "REJECT";
+  message: string | null;
+  terminalCode: string;
+  terminalName: string;
+  terminalMode: Mode;
+  operatorCode: string;
+  operatorName: string;
+};

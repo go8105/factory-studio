@@ -49,7 +49,7 @@ it("화면 ID마다 도움말 파일이 있다", () => {
     count("cmms/c-"),
     count("gw/g-"),
     count("pop/t-"),
-  ]).toEqual([8, 20, 41, 23, 13, 19, 13, 11, 10, 15, 15]);
+  ]).toEqual([8, 20, 41, 23, 13, 19, 13, 11, 10, 15, 22]);
 });
 it("BEMS는 구현했으므로 설명 카드가 없다(SCM만)", () => {
   expect(Object.keys(cards)).toEqual([]);

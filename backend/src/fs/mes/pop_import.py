@@ -424,6 +424,17 @@ def _import(connection: Connection, scoped: AuthContext) -> dict[str, int]:
             text(f"SELECT pop_entry_ref FROM mes.pop_import WHERE {_S}"), _s(scoped)
         ).scalars()
     )
+    # 취소를 거부하는 기준은 "가져갔는가"가 아니라 **"반영됐는가"**다. 거부된 입력은 되돌릴
+    # 것이 없으므로 그 취소는 받아 준다 — 아니면 현장이 고칠 길이 막힌다.
+    applied = set(
+        connection.execute(
+            text(
+                f"SELECT pop_entry_ref FROM mes.pop_import WHERE {_S} "
+                "AND result='APPLIED'"
+            ),
+            _s(scoped),
+        ).scalars()
+    )
     # 취소된 입력은 **반영하지 않고 건너뛴다**(아직 안 가져갔을 때). 취소 자체도 반영이 아니다.
     cancelled = {
         entry["cancelsEntryNo"]
@@ -440,7 +451,7 @@ def _import(connection: Connection, scoped: AuthContext) -> dict[str, int]:
                 origin = entry["cancelsEntryNo"]
                 raise _reject(
                     "이미 반영된 입력입니다 — MES에서 정정하세요."
-                    if origin in done
+                    if origin in applied
                     else "취소 처리했습니다. 원 입력은 반영하지 않습니다."
                 )
             if entry["entryNo"] in cancelled:
@@ -461,6 +472,8 @@ def _import(connection: Connection, scoped: AuthContext) -> dict[str, int]:
             )
         _record(connection, scoped, entry, result, reason, target)
         done.add(entry["entryNo"])
+        if result == "APPLIED":
+            applied.add(entry["entryNo"])
         counts["applied" if result == "APPLIED" else "rejected"] += 1
     return counts
 

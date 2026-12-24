@@ -7,6 +7,7 @@
 # 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
 # `_master_routes`가 주석을 글자로 미루면 FastAPI가 그 이름을 모듈에서 찾다 터진다(MES와 같다).
 
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -16,8 +17,11 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.pop import entries, masters, service
+from fs.pop import board, calls, entries, masters, service
 from fs.pop.schema import (
+    CallAck,
+    CallRaise,
+    EntryCancel,
     EntryCreate,
     OperatorCreate,
     OperatorUpdate,
@@ -201,3 +205,103 @@ def post_entry(
 @router.get("/entries")
 def list_entries(context: Auth, terminal: str = Query(min_length=1), limit: int = 10):
     return {"data": entries.recent(context, terminal, Page(0, limit).checked().limit)}
+
+
+@router.post("/entries/cancel", status_code=201)
+def post_entry_cancel(
+    payload: EntryCancel,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    """취소 입력(T-17). 원 입력은 남고, 되돌리는 것은 MES·WMS가 한다."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": entries.cancel(context, payload.model_dump(), key)}
+
+
+@router.get("/scans")
+def list_scans(
+    context: Auth,
+    terminal: str | None = None,
+    result: str | None = None,
+    offset: int = 0,
+    limit: int = 50,
+):
+    """스캔 원장(T-21)."""
+    page = Page(offset, limit).checked()
+    rows, total = entries.scans(context, terminal, result, page.offset, page.limit)
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+@router.get("/tasks")
+def get_tasks(context: Auth, terminal: str = Query(min_length=1)):
+    """내 작업 목록(T-02)."""
+    return {"data": board.my_tasks(context, terminal)}
+
+
+@router.get("/daily-report")
+def get_daily_report(
+    context: Auth, terminal: str = Query(min_length=1), on: date | None = None
+):
+    """작업 일보(T-18). 날짜를 주지 않으면 오늘(KST)."""
+    return {"data": board.daily_report(context, terminal, on)}
+
+
+@router.get("/board")
+def get_board(context: Auth, on: date | None = None):
+    """라인 현황판(T-19)."""
+    return {"data": board.line_board(context, on)}
+
+
+@router.get("/calls")
+def list_calls(
+    context: Auth,
+    terminal: str | None = None,
+    status: str | None = None,
+    offset: int = 0,
+    limit: int = 50,
+):
+    """호출 목록(T-16·T-22)."""
+    page = Page(offset, limit).checked()
+    rows, total = calls.list_calls(context, terminal, status, page.offset, page.limit)
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+@router.post("/calls", status_code=201)
+def post_call(
+    payload: CallRaise,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": calls.raise_call(context, payload.model_dump(), key)}
+
+
+@router.post("/calls/{call_no}/ack")
+def post_call_ack(
+    call_no: str,
+    payload: CallAck,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": calls.ack_call(context, call_no, payload.model_dump(), key)}
+
+
+@router.post("/calls/{call_no}/done")
+def post_call_done(
+    call_no: str,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": calls.finish_call(context, call_no, key)}

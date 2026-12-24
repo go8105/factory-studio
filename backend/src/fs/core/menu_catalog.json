@@ -1062,6 +1062,12 @@
           "group": "현장"
         },
         {
+          "path": "tasks",
+          "id": "T-02",
+          "label": "내 작업 목록",
+          "group": "현장"
+        },
+        {
           "path": "arrive",
           "id": "T-03",
           "label": "공정 입고",
@@ -1140,9 +1146,45 @@
           "group": "현장"
         },
         {
+          "path": "call",
+          "id": "T-16",
+          "label": "호출",
+          "group": "현장"
+        },
+        {
+          "path": "my-entries",
+          "id": "T-17",
+          "label": "내 입력",
+          "group": "현장"
+        },
+        {
+          "path": "report",
+          "id": "T-18",
+          "label": "작업 일보",
+          "group": "현장"
+        },
+        {
+          "path": "board",
+          "id": "T-19",
+          "label": "라인 현황판",
+          "group": "현황"
+        },
+        {
           "path": "terminals",
           "id": "T-20",
           "label": "단말·작업자 관리",
+          "group": "관리"
+        },
+        {
+          "path": "scans",
+          "id": "T-21",
+          "label": "스캔 원장",
+          "group": "관리"
+        },
+        {
+          "path": "calls",
+          "id": "T-22",
+          "label": "호출 현황",
           "group": "관리"
         }
       ]
