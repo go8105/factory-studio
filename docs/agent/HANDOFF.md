@@ -2,7 +2,8 @@
 
 - **브랜치**: `pop-1g` (main `870dd9f2` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 +36행.** `SEED_VERSION` → `sv-20261224-pop1g`.
 - **끝난 것**: `backend/seed/pop.py`(단말 3·작업자 3·세션 2·호출 2) · MES 불량/비가동/검사 기준 12행 · `wms.lot` 10행 · 생산 라인 위치와 열린 불출 요청 · 런처 타일·`systems.json` 구현 표시·업무 흐름 노드. **POP 솔루션이 공개됐다.** 자세한 것은 `docs/progress.md` 맨 위.
-- **다음 할 일**: **운영 배포**(`tools/deploy.sh`) — `pop1`·`pop2`와 새 시드가 아직 운영에 없다. 배포 전에 운영 템플릿의 `seed_version`을 확인한다(메모리 참조). 그 뒤는 **TMS(DSN-23)**로 W3를 끝낸다.
+- **운영 배포 완료**(2026-12-24 17:34, 운영 `4272c9f`): 템플릿 `sv-20261222-erp1i` → `sv-20261224-pop1g`. eip·www 200, DDL 0, 5xx 0. **POP 끝.**
+- **다음 할 일**: **TMS(DSN-23)**로 W3를 끝낸다.
 - **주의**:
   - **시드 행 수 상수는 다섯 군데다.** `seed/validate.py`(표별 EXPECTED + 합계) · `tests/test_seed.py` 3개 · `tests/test_common.py` 3개. 숫자가 다 다르다(복사 시점이 다르다).
   - **`test_common.SOLUTION_PAGES`에 시드가 든 솔루션이 다 있어야 한다.** 빠뜨리면 그 행이 복사되지 않아 "모두 열면 전체 복사와 같다"가 거짓이 된다 — 1g에서 `pop`을 더했다.
@@ -10,6 +11,8 @@
   - **POP 원장(스캔·확정 입력)은 시드로 넣지 않는다.** `pop_import` 짝이 없어 "대기"가 영원히 남는다.
   - **단말 고르기는 코드 알파벳 순이다.** 첫 단말에 세션이 없으면 스캔 화면이 전부 안내 문구로 열린다.
   - **새 공간에서 교차 조회가 "꺼짐"으로 보이면** 그 솔루션 화면을 한 번도 열지 않은 것이다(지연 시드 복사). 브라우저 확인에서만 난다.
+  - **GitHub CI는 프런트 검사를 병렬로 돌린다**(로컬 CI는 `--maxWorkers=1`). 커서·포커스 단언은 `waitFor`로 감싼다 — 로컬만 보고 통과했다고 하면 거기서 깨진다.
+  - **`npm ci`가 0을 돌려주고도 덜 깔 수 있다.** 배포가 명함 빌드에서 `tsc: command not found`로 멈췄다. `set -e`는 못 잡는다 — 빌드가 깨지면 `node_modules/.bin`부터 본다.
   - **시드를 더하면 그 표를 "비어 있다"고 보던 검사가 깨진다.** 첫 CI에서 5 실패·138 오류가 났다 — 코드 충돌(POP 단말), 정리 순서(불출 요청이 품목을 붙잡는다), "비어 있다"는 단언 다섯. 시드를 더한 **그 자리에서** 그 표를 읽는 검사를 먼저 찾아보는 편이 빠르다.
   - **`SeedWriter.metadata.reflect`의 스키마 목록은 손으로 적는다.** `pop`을 1g에서 더했다 — 새 스키마에 시드를 넣을 때 여기부터 본다(`BUSINESS_SCHEMAS`와 별개다).
 - **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 시드만 보려면 `DATABASE_URL=<base>/<그 DB> uv run --project backend python -m seed.cli template --date 2026-09-23` 뒤 `… validate --date 2026-09-23 --workspace 1 --generation 1`. 로컬 템플릿 갱신은 `uv run --project backend --env-file .env python -m seed.cli template --date "$(TZ=Asia/Seoul date +%F)"`, 그다음 브라우저에서 **내 공간 → 예시 데이터 초기화**(세대를 새로 만들어야 새 시드가 온다).
