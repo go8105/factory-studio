@@ -74683,7 +74683,7 @@
         "target_kind",
         "result"
       ],
-      "expression": "target_kind IN ('LOT', 'BOX', 'PALLET', 'WORK_ORDER', 'WORKER', 'EQUIPMENT', 'LOCATION', 'MATERIAL_LOT', 'UNKNOWN') AND result IN ('OK', 'WARN', 'REJECT')",
+      "expression": "target_kind IN ('LOT', 'BOX', 'PALLET', 'WORK_ORDER', 'WORKER', 'EQUIPMENT', 'LOCATION', 'MATERIAL_LOT', 'ITEM', 'UNKNOWN') AND result IN ('OK', 'WARN', 'REJECT')",
       "reason": "대상·결과"
     },
     {

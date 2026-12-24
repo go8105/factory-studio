@@ -77,7 +77,12 @@ export type EntryKind =
   | "PACK"
   | "RECEIVE"
   | "DOWNTIME"
-  | "INSPECT";
+  | "INSPECT"
+  | "PUTAWAY"
+  | "PICK"
+  | "COUNT"
+  | "MOVE";
+export type Mode = "PRODUCTION" | "WAREHOUSE";
 
 export type PlanStep = {
   sequenceNo: number;
@@ -92,6 +97,20 @@ export type InspectionItem = {
   upperLimit: string | null;
   unit: string | null;
 };
+/** 창고에서 할 일은 사무실이 낸 지시에 적혀 있다. 스캔한 것이 걸린 **열린 지시의 한 줄**. */
+export type Task = {
+  entryKind: EntryKind;
+  docNo: string;
+  lineNo: number | null;
+  lineId: number | null;
+  itemCode: string;
+  itemName: string;
+  lotNo: string | null;
+  unit: string;
+  qty: string | null;
+  fromLocation: string | null;
+  toLocation: string | null;
+};
 export type Plan = {
   found: boolean;
   lotNo?: string;
@@ -99,6 +118,7 @@ export type Plan = {
   running?: PlanStep | null;
   next?: PlanStep | null;
   inspectionItems?: InspectionItem[];
+  tasks?: Task[];
 };
 export type ScanResult = {
   barcode: string;
@@ -129,19 +149,34 @@ export type Entry = {
   confirmedAt: string;
   lotNo: string | null;
   packingNo: string | null;
+  itemCode: string | null;
+  locationCode: string | null;
+  toLocationCode: string | null;
+  docNo: string | null;
   qty: string | null;
   goodQty: string | null;
   defectQty: string | null;
   importResult?: ImportResult | null;
 };
 
-export const ENTRY_LABEL: Record<EntryKind, string> = {
-  ARRIVE: "공정 입고",
-  START: "작업 시작",
-  COMPLETE: "작업 완료",
-  ISSUE: "자재 투입",
-  PACK: "패킹",
-  RECEIVE: "완제품 입고",
-  DOWNTIME: "비가동",
-  INSPECT: "공정 검사",
+// RECEIVE·ISSUE는 생산과 창고에서 **뜻이 다르다**(완제품 입고/입고 검수, 자재 투입/생산 불출).
+// 그래서 이름만으로는 부를 수 없고 단말 모드를 함께 본다.
+const LABELS: Record<string, string> = {
+  "PRODUCTION:ARRIVE": "공정 입고",
+  "PRODUCTION:START": "작업 시작",
+  "PRODUCTION:COMPLETE": "작업 완료",
+  "PRODUCTION:ISSUE": "자재 투입",
+  "PRODUCTION:PACK": "패킹",
+  "PRODUCTION:RECEIVE": "완제품 입고",
+  "PRODUCTION:DOWNTIME": "비가동",
+  "PRODUCTION:INSPECT": "공정 검사",
+  "WAREHOUSE:RECEIVE": "입고 검수",
+  "WAREHOUSE:PUTAWAY": "적치",
+  "WAREHOUSE:PICK": "피킹",
+  "WAREHOUSE:ISSUE": "생산 불출",
+  "WAREHOUSE:COUNT": "실사",
+  "WAREHOUSE:MOVE": "위치 이동",
 };
+
+export const entryLabel = (mode: Mode, kind: EntryKind) =>
+  LABELS[`${mode}:${kind}`] ?? kind;

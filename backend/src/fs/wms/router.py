@@ -17,6 +17,7 @@ from fs.wms import (
     issues,
     labels,
     picks,
+    pop_import,
     receiving,
     reservations,
     service,
@@ -1139,3 +1140,19 @@ def location_occupancy(
     warehouse_id: Annotated[int | None, Query(alias="warehouseId", gt=0)] = None,
 ):
     return _data(analytics.occupancy(context, warehouse_id))
+
+
+# ---- W-16 POP 가져오기 현황 ----
+@router.get("/pop-imports")
+def list_pop_imports(context: Auth) -> dict[str, object]:
+    return {"data": pop_import.list_imports(context)}
+
+
+@router.post("/pop-imports")
+def run_pop_import(
+    context: Auth,
+    key: IdempotencyKey = None,
+    csrf: CsrfToken = None,
+) -> dict[str, object]:
+    """POP 미반영 입력을 지금 가져온다. WMS 규칙으로 다시 검증해 반영하거나 거부한다."""
+    return {"data": pop_import.run_import(context, _mutation(context, csrf, key))}

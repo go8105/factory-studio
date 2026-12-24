@@ -1,18 +1,20 @@
-// 생산 스캔 화면 T-03~T-09 (DSN-22 F11~F18). **화면 하나당 코드 하나가 아니다** —
+// 스캔 화면 열셋 T-03~T-15 (DSN-22 F11~F26). **화면 하나당 코드 하나가 아니다** —
 // K 패턴은 "스캔 → 확인 → 값 입력 → 확정" 하나뿐이고, 화면마다 다른 것은 아래 `SPECS`의
-// 선언뿐이다. 창고 스캔(T-10~T-15)도 같은 엔진에 선언만 더해 쓴다.
+// 선언뿐이다. 생산과 창고의 차이도 선언 하나(`mode`)다.
 import { useState } from "react";
 import { ErrorNotice, Loading, PageTitle } from "../shared/components";
 import {
   clock,
-  ENTRY_LABEL,
   type Entry,
   type EntryKind,
+  entryLabel,
   type Lookups,
+  type Mode,
   ModuleOff,
   moduleOff,
   type ScanResult,
   type Session,
+  type Task,
   type Terminal,
   useLists,
   useSend,
@@ -29,14 +31,21 @@ type Extra =
       from: keyof Lookups | "timing";
     }
   | { kind: "defects" }
-  | { kind: "inspect" };
+  | { kind: "inspect" }
+  /** 이 스캔이 걸린 열린 지시를 고른다(창고). 하나뿐이면 스캔할 때 이미 골라져 있다. */
+  | { kind: "task"; label: string }
+  /** 실사 명세: 그 위치에서 셀 줄마다 수량 칸 하나. */
+  | { kind: "count" };
 
 export type ScanSpec = {
   id: string;
   title: string;
+  /** 단말 모드. 스캔·확정은 이 모드를 보고 MES로 갈지 WMS로 갈지 정한다. */
+  mode: Mode;
   scanLabel: string;
   /** 스캔한 값이 들어갈 칸. 확정 때 서버가 이 값을 다시 확인한다. */
-  primary: "lotNo" | "packingNo" | "equipmentCode";
+  primary:
+    "lotNo" | "packingNo" | "equipmentCode" | "itemCode" | "locationCode";
   kinds: { kind: EntryKind; extras: Extra[] }[];
   hint: string;
 };
@@ -51,6 +60,7 @@ export const SPECS: Record<string, ScanSpec> = {
   arrive: {
     id: "T-03",
     title: "공정 입고",
+    mode: "PRODUCTION",
     scanLabel: "LOT 라벨",
     primary: "lotNo",
     kinds: [{ kind: "ARRIVE", extras: [] }],
@@ -59,6 +69,7 @@ export const SPECS: Record<string, ScanSpec> = {
   work: {
     id: "T-04",
     title: "작업 시작·완료",
+    mode: "PRODUCTION",
     scanLabel: "LOT 라벨",
     primary: "lotNo",
     kinds: [
@@ -87,6 +98,7 @@ export const SPECS: Record<string, ScanSpec> = {
   issue: {
     id: "T-05",
     title: "자재 투입",
+    mode: "PRODUCTION",
     scanLabel: "작업 LOT 라벨",
     primary: "lotNo",
     kinds: [
@@ -103,6 +115,7 @@ export const SPECS: Record<string, ScanSpec> = {
   pack: {
     id: "T-06",
     title: "패킹",
+    mode: "PRODUCTION",
     scanLabel: "LOT 라벨",
     primary: "lotNo",
     kinds: [
@@ -119,6 +132,7 @@ export const SPECS: Record<string, ScanSpec> = {
   receipt: {
     id: "T-07",
     title: "완제품 입고",
+    mode: "PRODUCTION",
     scanLabel: "팔레트 번호",
     primary: "packingNo",
     kinds: [{ kind: "RECEIVE", extras: [] }],
@@ -127,6 +141,7 @@ export const SPECS: Record<string, ScanSpec> = {
   downtime: {
     id: "T-08",
     title: "비가동",
+    mode: "PRODUCTION",
     scanLabel: "설비 바코드",
     primary: "equipmentCode",
     kinds: [
@@ -147,6 +162,7 @@ export const SPECS: Record<string, ScanSpec> = {
   inspection: {
     id: "T-09",
     title: "공정 검사",
+    mode: "PRODUCTION",
     scanLabel: "LOT 라벨",
     primary: "lotNo",
     kinds: [
@@ -159,6 +175,102 @@ export const SPECS: Record<string, ScanSpec> = {
       },
     ],
     hint: "현장은 측정값만 넣습니다. 합격·불합격 판정은 MES가 자기 기준값으로 다시 계산합니다.",
+  },
+  receiving: {
+    id: "T-10",
+    title: "입고 검수",
+    mode: "WAREHOUSE",
+    scanLabel: "품목 바코드",
+    primary: "itemCode",
+    kinds: [
+      {
+        kind: "RECEIVE",
+        extras: [
+          { kind: "task", label: "입고 예정" },
+          { kind: "qty", label: "합격 수량", name: "qty" },
+        ],
+      },
+    ],
+    hint: "예정 수량보다 적게 받으면 모자란 만큼이 부족분이 됩니다. 예정의 줄이 다 차면 WMS가 검수를 확정합니다.",
+  },
+  putaway: {
+    id: "T-11",
+    title: "적치",
+    mode: "WAREHOUSE",
+    scanLabel: "LOT 라벨",
+    primary: "lotNo",
+    kinds: [
+      {
+        kind: "PUTAWAY",
+        extras: [
+          { kind: "task", label: "적치 작업" },
+          { kind: "scan", name: "toLocationCode", label: "보관 위치" },
+        ],
+      },
+    ],
+    hint: "검수를 마치면 WMS가 적치 작업을 냅니다. 같은 창고의 일반(NORMAL) 위치에만 둘 수 있습니다.",
+  },
+  picking: {
+    id: "T-12",
+    title: "피킹",
+    mode: "WAREHOUSE",
+    scanLabel: "LOT 라벨",
+    primary: "lotNo",
+    kinds: [
+      {
+        kind: "PICK",
+        extras: [
+          { kind: "task", label: "피킹 지시" },
+          { kind: "qty", label: "피킹 수량", name: "qty" },
+          { kind: "scan", name: "toLocationCode", label: "출고 위치" },
+        ],
+      },
+    ],
+    hint: "지시 수량보다 많이 집을 수 없습니다. 지시의 줄이 다 차면 WMS가 피킹을 확정합니다.",
+  },
+  issuing: {
+    id: "T-13",
+    title: "생산 불출",
+    mode: "WAREHOUSE",
+    scanLabel: "자재 LOT 라벨",
+    primary: "lotNo",
+    kinds: [
+      {
+        kind: "ISSUE",
+        extras: [
+          { kind: "task", label: "불출 요청" },
+          { kind: "qty", label: "불출 수량", name: "qty" },
+        ],
+      },
+    ],
+    hint: "어느 LOT을 내보낼지는 WMS가 선입선출로 고릅니다. 찍은 LOT은 그 자재가 맞는지 보는 데 씁니다.",
+  },
+  counting: {
+    id: "T-14",
+    title: "실사",
+    mode: "WAREHOUSE",
+    scanLabel: "위치 바코드",
+    primary: "locationCode",
+    kinds: [{ kind: "COUNT", extras: [{ kind: "count" }] }],
+    hint: "장부 수량은 보여 주지 않습니다 — 보면 그대로 적게 되고, 그러면 실사가 아닙니다.",
+  },
+  moving: {
+    id: "T-15",
+    title: "위치 이동",
+    mode: "WAREHOUSE",
+    scanLabel: "LOT 라벨",
+    primary: "lotNo",
+    kinds: [
+      {
+        kind: "MOVE",
+        extras: [
+          { kind: "scan", name: "locationCode", label: "출발 위치" },
+          { kind: "scan", name: "toLocationCode", label: "도착 위치" },
+          { kind: "qty", label: "수량", name: "qty" },
+        ],
+      },
+    ],
+    hint: "실사 중인 위치와 마감한 달에는 재고를 옮길 수 없습니다.",
   },
 };
 
@@ -175,6 +287,9 @@ const KIND: Record<string, string> = {
   WORK_ORDER: "작업지시",
   WORKER: "작업자",
   EQUIPMENT: "설비",
+  LOCATION: "위치",
+  ITEM: "품목",
+  MATERIAL_LOT: "자재 LOT",
 };
 const STATE: Record<string, string> = {
   ready: "대기",
@@ -187,6 +302,9 @@ const STATE: Record<string, string> = {
   shipped: "출하됨",
   true: "사용 중",
   false: "사용 안 함",
+  AVAILABLE: "사용 가능",
+  HOLD: "보류",
+  EXPIRED: "만료",
 };
 
 function Result({ entry }: { entry: Entry }) {
@@ -201,7 +319,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     "/terminals?limit=200",
   ]);
   const terminals = (data?.[0] ?? []).filter(
-    (t) => t.isActive && t.mode === "PRODUCTION",
+    (t) => t.isActive && t.mode === spec.mode,
   );
   const [terminal, setTerminal] = useTerminal(terminals.map((t) => t.code));
   const live = useLists<[Session | null, Lookups, Entry[]]>(
@@ -238,6 +356,9 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
   const blocked = Object.values(second).some((one) => one.result === "REJECT");
   // 진행 중인 공정이 있으면 그것을, 아직 시작 전이면 다음 공정을 보여 준다.
   const step = scanned?.plan?.running ?? scanned?.plan?.next;
+  const tasks = (scanned?.plan?.tasks ?? []).filter(
+    (t) => t.entryKind === chosen?.kind,
+  );
 
   function reset() {
     setScanned(undefined);
@@ -275,6 +396,16 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     // 완료 화면은 투입 수량을 미리 채운다 — 현장이 수량을 맞히게 하지 않는다.
     const input = body.plan?.running?.inputQty;
     if (input) setValues({ goodQty: String(Number(input)), defectQty: "0" });
+    // 창고: 이 바코드가 걸린 지시가 하나뿐이면 현장이 고를 것이 없다. 번호와 수량을 채운다.
+    const open = (body.plan?.tasks ?? []).filter((t) =>
+      spec.kinds.some((k) => k.kind === t.entryKind),
+    );
+    if (open.length > 0 && open.every((t) => t.docNo === open[0].docNo))
+      setValues((p) => ({
+        ...p,
+        docNo: open[0].docNo,
+        ...(open[0].qty ? { qty: String(Number(open[0].qty)) } : {}),
+      }));
   }
 
   function built(): { code: string; value?: string; passValue?: boolean }[] {
@@ -282,6 +413,13 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
       return Object.entries(lines)
         .filter(([, value]) => Number(value) > 0)
         .map(([key, value]) => ({ code: key, value }));
+    if (chosen?.extras.some((e) => e.kind === "count"))
+      return tasks
+        .filter((t) => (lines[String(t.lineId)] ?? "") !== "")
+        .map((t) => ({
+          code: String(t.lineId),
+          value: lines[String(t.lineId)],
+        }));
     if (chosen?.extras.some((e) => e.kind === "inspect"))
       return items
         .filter(
@@ -306,7 +444,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
     });
     if (!body) return;
     reset();
-    setDone(`${ENTRY_LABEL[body.entryKind]} 확정 — ${body.entryNo}`);
+    setDone(`${entryLabel(spec.mode, body.entryKind)} 확정 — ${body.entryNo}`);
   }
 
   function key(name: string, press: string) {
@@ -412,6 +550,73 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
         </div>
       );
     }
+    if (item.kind === "task") {
+      if (tasks.length === 0)
+        return (
+          <p className="muted" key="task">
+            지금 이 바코드로 할 열린 지시가 없습니다.
+          </p>
+        );
+      const where = (one: Task) =>
+        [
+          one.docNo,
+          one.itemName,
+          one.fromLocation ?? one.toLocation,
+          one.qty ? `${qty(one.qty)} ${one.unit}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      if (tasks.length === 1)
+        return (
+          <p className="pop-note" key="task">
+            {item.label} {where(tasks[0])}
+          </p>
+        );
+      return (
+        <div
+          className="pop-pick"
+          key="task"
+          role="group"
+          aria-label={item.label}
+        >
+          <span>{item.label}</span>
+          {tasks.map((one) => (
+            <button
+              key={`${one.docNo}:${one.lineNo}`}
+              type="button"
+              className={
+                values.docNo === one.docNo ? "pop-big" : "secondary pop-big"
+              }
+              onClick={() =>
+                setValues((p) => ({
+                  ...p,
+                  docNo: one.docNo,
+                  ...(one.qty ? { qty: String(Number(one.qty)) } : {}),
+                }))
+              }
+            >
+              {where(one)}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    if (item.kind === "count")
+      return (
+        <div className="pop-lines" key="count">
+          <span>센 수량</span>
+          {tasks.length === 0 && (
+            <p className="muted">이 위치에서 셀 실사 줄이 없습니다.</p>
+          )}
+          {tasks.map((one) =>
+            field(
+              String(one.lineId),
+              `${one.itemName}${one.lotNo ? ` · ${one.lotNo}` : ""} (${one.unit})`,
+              "lines",
+            ),
+          )}
+        </div>
+      );
     if (item.kind === "defects")
       return (
         <div className="pop-lines" key="defects">
@@ -500,8 +705,8 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
         <Loading />
       ) : !here ? (
         <p className="notice">
-          사용 중인 생산 단말이 없습니다. 단말·작업자 관리(T-20)에서 먼저
-          등록하세요.
+          사용 중인 {spec.mode === "PRODUCTION" ? "생산" : "창고"} 단말이
+          없습니다. 단말·작업자 관리(T-20)에서 먼저 등록하세요.
         </p>
       ) : !session ? (
         <p className="notice">
@@ -563,7 +768,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
                       }
                       onClick={() => setPicked(one.kind)}
                     >
-                      {ENTRY_LABEL[one.kind]}
+                      {entryLabel(spec.mode, one.kind)}
                     </button>
                   ))}
                 </div>
@@ -620,7 +825,7 @@ export function ScanScreen({ spec }: { spec: ScanSpec }) {
                   <tr key={one.id}>
                     <td>{clock(one.confirmedAt)}</td>
                     <td>{one.entryNo}</td>
-                    <td>{ENTRY_LABEL[one.entryKind]}</td>
+                    <td>{entryLabel(spec.mode, one.entryKind)}</td>
                     <td>
                       <Result entry={one} />
                     </td>

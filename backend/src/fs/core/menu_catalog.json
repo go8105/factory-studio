@@ -540,6 +540,12 @@
           "group": "재고"
         },
         {
+          "path": "pop-imports",
+          "id": "W-16",
+          "label": "POP 가져오기",
+          "group": "입출고"
+        },
+        {
           "path": "labels",
           "id": "W-17",
           "label": "라벨 출력",
@@ -1095,6 +1101,42 @@
           "path": "inspection",
           "id": "T-09",
           "label": "공정 검사",
+          "group": "현장"
+        },
+        {
+          "path": "receiving",
+          "id": "T-10",
+          "label": "입고 검수",
+          "group": "현장"
+        },
+        {
+          "path": "putaway",
+          "id": "T-11",
+          "label": "적치",
+          "group": "현장"
+        },
+        {
+          "path": "picking",
+          "id": "T-12",
+          "label": "피킹",
+          "group": "현장"
+        },
+        {
+          "path": "issuing",
+          "id": "T-13",
+          "label": "생산 불출",
+          "group": "현장"
+        },
+        {
+          "path": "counting",
+          "id": "T-14",
+          "label": "실사",
+          "group": "현장"
+        },
+        {
+          "path": "moving",
+          "id": "T-15",
+          "label": "위치 이동",
           "group": "현장"
         },
         {

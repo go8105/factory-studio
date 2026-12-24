@@ -13,6 +13,7 @@ import { Reservations } from "./Reservations";
 import { Items } from "./Items";
 import { Lots } from "./Lots";
 import { Counts } from "./Counts";
+import { PopImports } from "./PopImports";
 import { Labels } from "./Labels";
 import { Analysis, Ledger, Occupancy } from "./Reports";
 import { Issues } from "./Issues";
@@ -36,6 +37,7 @@ export default function WmsRoutes() {
         <Route path="occupancy" element={<Occupancy />} />
         <Route path="labels" element={<Labels />} />
         <Route path="counts" element={<Counts />} />
+        <Route path="pop-imports" element={<PopImports />} />
         <Route path="issues" element={<Issues />} />
         <Route path="putaways" element={<Putaways />} />
         <Route path="reservations" element={<Reservations />} />

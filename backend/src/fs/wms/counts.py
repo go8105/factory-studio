@@ -287,42 +287,46 @@ def create_count_order(
     return base._action(context, "wms.count.create", key, values, fn)
 
 
+def apply_count(c, scoped, id: int, values: dict[str, Any]) -> int:
+    """실사 수량 기록. 화면(W-14)과 POP 가져오기(T-14)가 **같은 몸통**을 쓴다."""
+    row = _header(c, scoped, id, lock=True)
+    if row["status"] not in ("OPEN", "COUNTED"):
+        raise base._conflict("이미 처리된 재고 실사입니다.", "INVALID_STATE")
+    now = rec._now(c)
+    for item in values["lines"]:
+        updated = q(
+            c,
+            scoped,
+            f"UPDATE wms.count_line SET counted_qty=:qty, counted_at=:now "
+            f"WHERE {S} AND id=:id AND count_order_id=:o",
+            qty=item["counted_qty"],
+            now=now,
+            id=int(item["line_id"]),
+            o=id,
+        ).rowcount
+        if not updated:
+            rec._fail("lines", f"실사 명세 {item['line_id']}을(를) 찾을 수 없습니다.")
+    remaining = q(
+        c,
+        scoped,
+        f"SELECT count(*) FROM wms.count_line WHERE {S} AND count_order_id=:o AND counted_qty IS NULL",
+        o=id,
+    ).scalar_one()
+    if not remaining:
+        q(
+            c,
+            scoped,
+            f"UPDATE wms.count_order SET status='COUNTED' WHERE {S} AND id=:id",
+            id=id,
+        )
+    return id
+
+
 def count_lines(
     context: base.AuthContext, id: int, values: dict[str, Any], key: str
 ) -> dict[str, Any]:
     def fn(c, scoped):
-        row = _header(c, scoped, id, lock=True)
-        if row["status"] not in ("OPEN", "COUNTED"):
-            raise base._conflict("이미 처리된 재고 실사입니다.", "INVALID_STATE")
-        now = rec._now(c)
-        for item in values["lines"]:
-            updated = q(
-                c,
-                scoped,
-                f"UPDATE wms.count_line SET counted_qty=:qty, counted_at=:now "
-                f"WHERE {S} AND id=:id AND count_order_id=:o",
-                qty=item["counted_qty"],
-                now=now,
-                id=int(item["line_id"]),
-                o=id,
-            ).rowcount
-            if not updated:
-                rec._fail(
-                    "lines", f"실사 명세 {item['line_id']}을(를) 찾을 수 없습니다."
-                )
-        remaining = q(
-            c,
-            scoped,
-            f"SELECT count(*) FROM wms.count_line WHERE {S} AND count_order_id=:o AND counted_qty IS NULL",
-            o=id,
-        ).scalar_one()
-        if not remaining:
-            q(
-                c,
-                scoped,
-                f"UPDATE wms.count_order SET status='COUNTED' WHERE {S} AND id=:id",
-                id=id,
-            )
+        apply_count(c, scoped, id, values)
         return _detail(c, scoped, id), "count_order", id
 
     return base._action(context, f"wms.count.count:{id}", key, values, fn)
