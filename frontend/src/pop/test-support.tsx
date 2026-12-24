@@ -176,6 +176,24 @@ export const scanned = {
   },
 };
 
+/** 생산 단말의 할 일 한 줄. MES 발행 지시에서 온다(T-02). */
+export const workTask = {
+  orderNo: "WO-20261224-001",
+  itemCode: "FG-100",
+  itemName: "커넥터 C100",
+  planQty: "1000.000",
+  unit: "EA",
+  planEndDate: "2026-12-26",
+  priority: 5,
+  lotNo: "LOT-0001",
+  lotStatus: "ready",
+  sequenceNo: 1,
+  processCode: "INJ",
+  processName: "사출",
+  equipmentCode: null,
+  state: "WAITING",
+};
+
 export function mount(
   path: string,
   options: {
@@ -186,6 +204,11 @@ export function mount(
     /** 두 번째 스캔(보조 스캔)의 답. 없으면 첫 답을 다시 준다. */
     scan2?: unknown;
     entries?: unknown[];
+    tasks?: unknown;
+    calls?: unknown[];
+    report?: unknown;
+    board?: unknown;
+    scans?: unknown[];
   } = {},
 ) {
   let scans = 0;
@@ -196,11 +219,41 @@ export function mount(
       options.session === true ? session : (options.session ?? null),
     "/api/v1/pop/lookups": lookups,
     "/api/v1/pop/entries": options.entries ?? [],
+    "/api/v1/pop/tasks": options.tasks ?? {
+      terminalCode: "T-INJ1",
+      terminalName: "사출 키오스크",
+      mode: "PRODUCTION",
+      locationCode: "INJ",
+      solutionOff: false,
+      tasks: [workTask],
+    },
+    "/api/v1/pop/calls": options.calls ?? [],
+    "/api/v1/pop/daily-report": options.report ?? {
+      terminalCode: "T-INJ1",
+      terminalName: "사출 키오스크",
+      mode: "PRODUCTION",
+      date: "2026-12-24",
+      rows: [],
+    },
+    "/api/v1/pop/board": options.board ?? { date: "2026-12-24", lines: [] },
+    "/api/v1/pop/scans": options.scans ?? [],
   };
   const fetcher = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
       const url = String(input).split("?")[0];
+      if (init?.method === "POST" && url.includes("/pop/calls")) {
+        return new Response(
+          JSON.stringify({ data: { callNo: "CL-20261224-001" } }),
+          { status: 201 },
+        );
+      }
+      if (init?.method === "POST" && url.endsWith("/pop/entries/cancel")) {
+        return new Response(
+          JSON.stringify({ data: { entryNo: "PE-20261224-0009" } }),
+          { status: 201 },
+        );
+      }
       if (init?.method === "POST" && url.endsWith("/pop/scans")) {
         scans += 1;
         const answer =

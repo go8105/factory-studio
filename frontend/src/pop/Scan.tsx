@@ -8,6 +8,7 @@ import {
   type Entry,
   type EntryKind,
   entryLabel,
+  Result,
   type Lookups,
   type Mode,
   ModuleOff,
@@ -314,13 +315,6 @@ const STATE: Record<string, string> = {
   HOLD: "보류",
   EXPIRED: "만료",
 };
-
-function Result({ entry }: { entry: Entry }) {
-  const done = entry.importResult;
-  if (!done) return <span className="muted">대기</span>;
-  if (done.result === "APPLIED") return <span>반영됨</span>;
-  return <span className="pop-reject">거부 — {done.rejectReason}</span>;
-}
 
 export function ScanScreen({ spec }: { spec: ScanSpec }) {
   const { data, error, reload } = useLists<[Terminal[]]>([

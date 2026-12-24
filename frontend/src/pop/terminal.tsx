@@ -153,3 +153,27 @@ export function useTerminal(codes: string[]) {
   }, [codes, code]);
   return [code, setCode] as const;
 }
+
+/** 단말 고르기. 조회 화면 넷이 같은 것을 쓴다 — 진짜 단말은 자기 코드를 알지만 둘러보는 사람은 고른다. */
+export function TerminalSelect({
+  value,
+  onChange,
+  terminals,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  terminals: { code: string; name: string }[];
+}) {
+  return (
+    <label>
+      단말
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {terminals.map((t) => (
+          <option key={t.code} value={t.code}>
+            {t.code} {t.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

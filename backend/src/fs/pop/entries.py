@@ -121,8 +121,20 @@ ENTRY_SQL = """
 SELECT e.id, e.entry_no, e.target_solution, e.entry_kind, e.confirmed_at,
        e.operator_code, e.terminal_code, e.barcode_value, e.lot_no, e.equipment_code,
        e.item_code, e.location_code, e.to_location_code, e.packing_no, e.doc_no,
-       e.qty, e.good_qty, e.defect_qty, e.unit, e.reason_code, e.note
+       e.qty, e.good_qty, e.defect_qty, e.unit, e.reason_code, e.note,
+       c.entry_no cancels_entry_no, r.entry_no resubmit_of_entry_no,
+       x.entry_no cancelled_by_entry_no,
+       -- 명세가 붙은 입력은 화면에서 그대로 다시 낼 수 없다(불량·검사·실사 줄은 그 화면 몫).
+       (SELECT count(*) FROM pop.entry_line l WHERE l.workspace_id=e.workspace_id
+         AND l.generation_id=e.generation_id AND l.entry_id=e.id) line_count
 FROM pop.entry e
+LEFT JOIN pop.entry c ON c.workspace_id=e.workspace_id
+ AND c.generation_id=e.generation_id AND c.id=e.cancels_entry_id
+LEFT JOIN pop.entry r ON r.workspace_id=e.workspace_id
+ AND r.generation_id=e.generation_id AND r.id=e.resubmit_of_id
+-- 이미 취소된 입력에 취소 단추를 두 번 내밀지 않으려고 되짚어 본다(입력당 취소 1건, UK).
+LEFT JOIN pop.entry x ON x.workspace_id=e.workspace_id
+ AND x.generation_id=e.generation_id AND x.cancels_entry_id=e.id
 WHERE e.workspace_id=:w AND e.generation_id=:g
 """
 
@@ -135,7 +147,7 @@ def _open_session(connection: Connection, scoped: AuthContext, terminal_code: st
     found = (
         connection.execute(
             text(
-                "SELECT s.id, o.code operator_code FROM pop.session s "
+                "SELECT s.id, s.operator_id, o.code operator_code FROM pop.session s "
                 "JOIN pop.operator o ON o.workspace_id=s.workspace_id "
                 "AND o.generation_id=s.generation_id AND o.id=s.operator_id "
                 "WHERE s.workspace_id=:w AND s.generation_id=:g "
@@ -276,18 +288,16 @@ def confirm(context: AuthContext, values: dict[str, Any], key: str):
                 409, "PRECONDITION_NOT_MET", message, {"reason": "SCAN_REJECTED"}
             )
         lines = _lines(solution, entry_kind, values.get("lines") or [])
-        entry_no = connection.execute(
-            text(
-                "WITH s AS (SELECT 'PE-' || to_char(clock_timestamp() AT TIME ZONE "
-                "'Asia/Seoul', 'YYYYMMDD') || '-' stem) "
-                "SELECT s.stem || lpad(CAST(count(e.id) + 1 AS text), 4, '0') FROM s "
-                "LEFT JOIN pop.entry e ON e.workspace_id=:w AND e.generation_id=:g "
-                "AND e.entry_no LIKE s.stem || '%' "
-                "GROUP BY s.stem"
-            ),
-            _scope(scoped),
-        ).scalar_one()
+        entry_no = _next_no(connection, scoped)
         columns = [c for c in VALUE_COLUMNS if values.get(c) is not None]
+        params = {c: values[c] for c in columns}
+        # 거부된 입력을 고쳐 다시 내면 **원 입력을 가리킨다**(F44). 원 입력은 그대로 남는다.
+        resubmit = _by_no(connection, scoped, values.get("resubmit_of_entry_no"))
+        if resubmit is not None:
+            if resubmit["target_solution"] != solution:
+                raise _invalid("resubmitOfEntryNo", "다른 솔루션의 입력입니다.")
+            columns.append("resubmit_of_id")
+            params["resubmit_of_id"] = resubmit["id"]
         entry_id = connection.execute(
             text(
                 "INSERT INTO pop.entry (workspace_id, generation_id, entry_no, session_id, "
@@ -306,7 +316,7 @@ def confirm(context: AuthContext, values: dict[str, Any], key: str):
                 "terminal": terminal["code"],
                 "solution": solution,
                 "kind": entry_kind,
-                **{c: values[c] for c in columns},
+                **params,
             },
         ).scalar_one()
         for number, line in enumerate(lines, start=1):
@@ -382,3 +392,134 @@ def lookups(context: AuthContext, terminal_code: str) -> dict[str, Any]:
             return {"equipments": [], "defectCodes": [], "reasonCodes": []}
         codes = mes.pop_codes(connection, scoped)
         return codes or {"equipments": [], "defectCodes": [], "reasonCodes": []}
+
+
+def _next_no(connection: Connection, scoped: AuthContext) -> str:
+    """그날의 다음 입력 번호. 확정도 취소도 같은 줄에 선다."""
+    return connection.execute(
+        text(
+            "WITH s AS (SELECT 'PE-' || to_char(clock_timestamp() AT TIME ZONE "
+            "'Asia/Seoul', 'YYYYMMDD') || '-' stem) "
+            "SELECT s.stem || lpad(CAST(count(e.id) + 1 AS text), 4, '0') FROM s "
+            "LEFT JOIN pop.entry e ON e.workspace_id=:w AND e.generation_id=:g "
+            "AND e.entry_no LIKE s.stem || '%' "
+            "GROUP BY s.stem"
+        ),
+        _scope(scoped),
+    ).scalar_one()
+
+
+def _by_no(connection: Connection, scoped: AuthContext, entry_no: str | None):
+    if not entry_no:
+        return None
+    found = (
+        connection.execute(
+            text(ENTRY_SQL + " AND e.entry_no=:no"), {**_scope(scoped), "no": entry_no}
+        )
+        .mappings()
+        .first()
+    )
+    if found is None:
+        raise ApiError(404, "NOT_FOUND", "그 번호의 입력이 없습니다.")
+    return found
+
+
+def cancel(context: AuthContext, values: dict[str, Any], key: str):
+    """취소 입력(F44). 원 입력은 **지우지 않는다** — 되돌리는 것은 가져가는 쪽 몫이다.
+
+    이미 반영된 입력이면 MES·WMS가 이 취소를 거부하고 "그쪽에서 정정하라"고 돌려준다.
+    여기서 미리 막지 않는 것은 반영 여부를 아는 곳이 거기뿐이기 때문이다 — 규칙을 두 곳에
+    적으면 갈라진다. 화면은 이미 반영된 입력에 취소 단추를 내밀지 않는다.
+    """
+
+    def run(connection: Connection, scoped: AuthContext):
+        terminal, session = _open_session(connection, scoped, values["terminal_code"])
+        target = _by_no(connection, scoped, values["entry_no"])
+        if target["entry_kind"] == "CANCEL":
+            raise _invalid("entryNo", "취소 입력은 취소할 수 없습니다.")
+        if target["cancelled_by_entry_no"] is not None:
+            raise ApiError(
+                409,
+                "PRECONDITION_NOT_MET",
+                "이미 취소한 입력입니다.",
+                {"reason": "ALREADY_CANCELLED"},
+            )
+        if target["target_solution"] != SOLUTION[terminal["mode"]]:
+            raise _invalid("entryNo", "이 단말에서 취소할 수 있는 입력이 아닙니다.")
+        entry_id = connection.execute(
+            text(
+                "INSERT INTO pop.entry (workspace_id, generation_id, entry_no, session_id, "
+                "operator_code, terminal_code, target_solution, entry_kind, confirmed_at, "
+                "cancels_entry_id, barcode_value, note) "
+                "VALUES (:w, :g, :no, :s, :operator, :terminal, :solution, 'CANCEL', "
+                "clock_timestamp(), :target, :barcode, :note) RETURNING id"
+            ),
+            {
+                **_scope(scoped),
+                "no": _next_no(connection, scoped),
+                "s": session["id"],
+                "operator": session["operator_code"],
+                "terminal": terminal["code"],
+                "solution": target["target_solution"],
+                "target": target["id"],
+                "barcode": target["barcode_value"],
+                "note": values.get("note"),
+            },
+        ).scalar_one()
+        return _entry(connection, scoped, entry_id), "entry", entry_id
+
+    return action(MODULE, context, "pop.entry.cancel", key, values, run, 201)
+
+
+SCAN_SQL = """
+SELECT s.id, s.scanned_at, s.barcode_value, s.target_kind, s.result, s.message,
+       t.code terminal_code, t.name terminal_name, t.mode terminal_mode,
+       o.code operator_code, o.name operator_name
+FROM pop.scan s
+JOIN pop.session n ON n.workspace_id=s.workspace_id
+ AND n.generation_id=s.generation_id AND n.id=s.session_id
+JOIN pop.terminal t ON t.workspace_id=n.workspace_id
+ AND t.generation_id=n.generation_id AND t.id=n.terminal_id
+JOIN pop.operator o ON o.workspace_id=n.workspace_id
+ AND o.generation_id=n.generation_id AND o.id=n.operator_id
+WHERE s.workspace_id=:w AND s.generation_id=:g
+"""
+
+
+def scans(
+    context: AuthContext,
+    terminal: str | None,
+    result: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """스캔 원장(T-21·F41). **거부된 스캔이 본문이다** — 왜 못 했는지가 현장의 질문이다."""
+    where = ""
+    params: dict[str, Any] = {"terminal": terminal, "result": result}
+    if terminal:
+        where += " AND t.code=:terminal"
+    if result:
+        where += " AND s.result=:result"
+    with read() as connection:
+        scoped = read_scope(connection, context, MODULE)
+        params |= _scope(scoped)
+        total = connection.execute(
+            text(
+                "SELECT count(*) FROM pop.scan s "
+                "JOIN pop.session n ON n.workspace_id=s.workspace_id "
+                "AND n.generation_id=s.generation_id AND n.id=s.session_id "
+                "JOIN pop.terminal t ON t.workspace_id=n.workspace_id "
+                "AND t.generation_id=n.generation_id AND t.id=n.terminal_id "
+                "WHERE s.workspace_id=:w AND s.generation_id=:g" + where
+            ),
+            params,
+        ).scalar_one()
+        rows = connection.execute(
+            text(
+                SCAN_SQL
+                + where
+                + " ORDER BY s.scanned_at DESC, s.id DESC OFFSET :offset LIMIT :limit"
+            ),
+            {**params, "offset": offset, "limit": limit},
+        ).mappings()
+        return [present(r) for r in rows], total

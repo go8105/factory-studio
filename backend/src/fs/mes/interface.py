@@ -938,3 +938,82 @@ def pop_plan(
         "next": step(following),
         "inspectionItems": items,
     }
+
+
+# 현장 단말의 "내 작업 목록"(POP T-02)이 읽는다. **다음에 할 단계만** 준다 — 앞 단계가 아직
+# 끝나지 않은 LOT을 띄우면 현장이 집어 들었다가 순서 위반으로 거부당한다.
+_RELEASED = """
+SELECT o.order_no, o.plan_qty, o.unit, o.status order_status, o.plan_end_date,
+       o.priority, i.item_code, i.name item_name,
+       t.lot_no, t.status lot_status, s.sequence_no,
+       p.process_code, p.name process_name,
+       e.status execution_status, q.equipment_code
+FROM mes.lot t
+JOIN mes.work_order o ON o.workspace_id=t.workspace_id
+ AND o.generation_id=t.generation_id AND o.id=t.work_order_id
+JOIN mes.item i ON i.workspace_id=o.workspace_id AND i.generation_id=o.generation_id
+ AND i.id=o.item_id
+JOIN mes.route_step s ON s.workspace_id=t.workspace_id
+ AND s.generation_id=t.generation_id AND s.route_version_id=t.route_version_id
+JOIN mes.process p ON p.workspace_id=s.workspace_id AND p.generation_id=s.generation_id
+ AND p.id=s.process_id
+LEFT JOIN mes.operation_execution e ON e.workspace_id=s.workspace_id
+ AND e.generation_id=s.generation_id AND e.route_step_id=s.id AND e.lot_id=t.id
+LEFT JOIN mes.equipment q ON q.workspace_id=e.workspace_id
+ AND q.generation_id=e.generation_id AND q.id=e.equipment_id
+WHERE t.workspace_id=:w AND t.generation_id=:g
+  AND o.status IN ('released', 'in_progress') AND t.status <> 'completed'
+  AND (e.id IS NULL OR e.status <> 'completed')
+  AND (CAST(:process AS varchar) IS NULL OR p.process_code = :process)
+  AND NOT EXISTS (
+    SELECT 1 FROM mes.route_step ps
+    LEFT JOIN mes.operation_execution pe ON pe.workspace_id=ps.workspace_id
+     AND pe.generation_id=ps.generation_id AND pe.route_step_id=ps.id AND pe.lot_id=t.id
+    WHERE ps.workspace_id=t.workspace_id AND ps.generation_id=t.generation_id
+      AND ps.route_version_id=t.route_version_id AND ps.sequence_no < s.sequence_no
+      AND (pe.id IS NULL OR pe.status <> 'completed'))
+ORDER BY o.priority, o.plan_end_date, t.lot_no, s.sequence_no
+"""
+
+
+def released_work_orders(
+    connection: Connection,
+    scoped: AuthContext,
+    process_code: str | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]] | None:
+    """발행된 작업지시 중 **지금 이 공정이 다음 단계인 LOT** 목록. MES 꺼짐이면 None.
+
+    `process_code`를 주면 그 공정만. 진행 중인 단계(`state=RUNNING`)도 함께 준다 —
+    현장은 "내가 지금 붙잡고 있는 것"과 "다음에 집을 것"을 한 화면에서 본다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(_RELEASED + " LIMIT :limit"),
+        {
+            "w": scoped.workspace_id,
+            "g": scoped.generation_id,
+            "process": process_code,
+            "limit": limit,
+        },
+    ).mappings()
+    return [
+        {
+            "orderNo": r["order_no"],
+            "itemCode": r["item_code"],
+            "itemName": r["item_name"],
+            "planQty": str(r["plan_qty"]),
+            "unit": r["unit"],
+            "planEndDate": r["plan_end_date"].isoformat(),
+            "priority": r["priority"],
+            "lotNo": r["lot_no"],
+            "lotStatus": r["lot_status"],
+            "sequenceNo": r["sequence_no"],
+            "processCode": r["process_code"],
+            "processName": r["process_name"],
+            "equipmentCode": r["equipment_code"],
+            "state": "RUNNING" if r["execution_status"] == "running" else "WAITING",
+        }
+        for r in rows
+    ]

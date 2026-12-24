@@ -115,4 +115,27 @@ class EntryCreate(ApiModel):
     # 비가동 사유이자 공정 검사 시점(FIRST·MIDDLE·LAST)이다.
     reason_code: str | None = Field(None, alias="reasonCode", max_length=30)
     note: str | None = Field(None, max_length=300)
+    # 거부된 입력을 고쳐 다시 낼 때 가리키는 원 입력. 원 입력은 그대로 남는다(F44).
+    resubmit_of_entry_no: str | None = Field(
+        None, alias="resubmitOfEntryNo", max_length=40
+    )
     lines: list[EntryLine] = Field(default_factory=list, max_length=50)
+
+
+class EntryCancel(ApiModel):
+    terminal_code: Code = Field(alias="terminalCode")
+    entry_no: str = Field(alias="entryNo", min_length=1, max_length=40)
+    note: str | None = Field(None, max_length=300)
+
+
+CallKind = Literal["MATERIAL", "QUALITY", "MAINTENANCE", "SUPERVISOR"]
+
+
+class CallRaise(ApiModel):
+    terminal_code: Code = Field(alias="terminalCode")
+    call_kind: CallKind = Field(alias="callKind")
+    note: str | None = Field(None, max_length=300)
+
+
+class CallAck(ApiModel):
+    responder_name: str = Field(alias="responderName", min_length=1, max_length=60)
