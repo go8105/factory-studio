@@ -96,7 +96,7 @@
 | 생산 입력 → MES | F11~F18 | 공정 입고(ARRIVE) · 시작(START: LOT+설비+작업자) · 완료(COMPLETE: 양품·불량 + 불량 코드별 명세) · 투입(ISSUE: 자재 LOT·수량) · 패킹(PACK: LOT/박스 → 박스/팔레트) · 완제품 입고(RECEIVE: 팔레트) · 비가동(DOWNTIME: 설비·사유·시작/종료) · 공정 검사(INSPECT: 시점·항목별 값, Q3) |
 | 창고 입력 → WMS | F21~F26 | 입고 검수(RECEIVE: 예정 번호·품목·수량·LOT) · 적치(PUTAWAY: LOT/박스 + 위치) · 피킹(PICK: 지시 순서대로 위치·LOT·수량) · 불출(ISSUE: 요청 번호·LOT·수량) · 실사(COUNT: 위치별 품목·LOT·수량 명세) · 이동(MOVE: 출발·도착 위치) |
 | 반영 (Q1) | F42·F43 | **지연 가져오기**: MES·WMS가 자기 API가 불릴 때 `confirmed_entries(since)`로 미반영분을 가져가 자기 규칙으로 재검증 → 반영 또는 거부(멱등 키 = 입력 번호). POP 화면은 `pop_results(entry_nos)`(MES·WMS 읽기)로 "반영됨/거부됨(사유)/대기" 표시. 배경 작업 없음 |
-| 정정 | F44 | 취소 = CANCEL 입력(원 입력당 1건): 원 입력이 아직 반영 전이면 MES·WMS가 둘 다 건너뛰고, 이미 반영됐으면 CANCEL 거부("MES/WMS에서 정정"). 거부된 입력은 고쳐서 재제출(원 입력 참조) |
+| 정정 | F44 | 취소 = CANCEL 입력(원 입력당 1건): 원 입력이 아직 반영 전이면 MES·WMS가 둘 다 건너뛰고, 이미 반영됐으면 CANCEL 거부("MES/WMS에서 정정"). 거부된 입력은 고쳐서 재제출(원 입력 참조) **거부 기준은 '반영됨(APPLIED)'이다**(POP-1f) — 거부된 입력에는 되돌릴 것이 없으므로 그 취소는 받는다. 재제출은 명세(불량·검사·실사 줄)가 없는 입력만 화면에서 다시 낼 수 있다 |
 | 호출 (Q4) | F34 | 자재·품질·보전·관리자 호출(단말·종류당 진행 1건) → 확인(응답자) → 완료. POP 현황판·관리 화면에만 표시, 다른 솔루션으로 넘기지 않음 |
 | 일보·현황판 (Q5) | F32·F33·F35 | 내 작업 목록 = MES 발행 지시·WMS 피킹/적치/불출 대기 조회. 작업 일보 = 작업자·일별 확정 입력 합계(반영 결과 포함). 라인 현황판 = 공정별 목표(MES 지시 수량) 대비 반영 실적·진행 비가동·진행 호출. 모두 조회 계산 |
 
@@ -161,8 +161,8 @@
 
 | 제공 | 함수 | POP 용도 |
 |---|---|---|
-| MES | `pop_context(barcode)`·`released_work_orders()`(DSN-12) · **`pop_results(entry_nos)`(신규)** | 생산 스캔 확인, 내 작업, 반영 결과 |
-| WMS | `pop_context(barcode)`(DSN-13) · **`pending_tasks(location)`(신규)** · **`pop_results(entry_nos)`(신규)** | 창고 스캔 확인, 내 작업(피킹·적치·불출 대기), 반영 결과 |
+| MES | `pop_context(barcode)`·`released_work_orders(process_code)`(DSN-12, POP-1f) · **`pop_results(entry_nos)`(신규)** | 생산 스캔 확인, 내 작업, 반영 결과 |
+| WMS | `pop_context(barcode)`(DSN-13) · **`pop_tasks(location)`(신규, POP-1f — 공통 `pending_tasks`와 이름이 겹쳐 DSN-90 C4에서 개명)** · **`pop_results(entry_nos)`(신규)** | 창고 스캔 확인, 내 작업(피킹·적치·불출 대기), 반영 결과 |
 
 **POP가 제공하는 것**
 

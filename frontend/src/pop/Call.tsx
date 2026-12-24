@@ -58,7 +58,7 @@ export function Call() {
     });
     if (body) {
       setNote("");
-      setDone(`${CALL_LABEL[kind]}을(를) 불렀습니다. ${body.callNo}`);
+      setDone(`${CALL_LABEL[kind]} 호출을 올렸습니다. ${body.callNo}`);
     }
   }
 

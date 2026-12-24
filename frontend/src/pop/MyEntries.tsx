@@ -90,7 +90,7 @@ export function MyEntries() {
       terminalCode: terminal,
       entryNo: entry.entryNo,
     });
-    if (body) setDone(`${entry.entryNo}을(를) 취소했습니다. ${body.entryNo}`);
+    if (body) setDone(`취소했습니다. ${entry.entryNo} → ${body.entryNo}`);
   }
 
   async function resubmit() {

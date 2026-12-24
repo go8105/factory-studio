@@ -1,3 +1,20 @@
+## 2026-12-24 POP-1f — 호출·내 입력·내 작업·일보·현황판·스캔 원장 (다음: POP-1g 시드·런처 타일·운영 배포)
+
+- **브랜치**: `pop-1f` (main `f763795f` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 없음.**
+- **끝난 것**: T-02 내 작업 목록 · T-16 호출 · T-17 내 입력(취소·재제출) · T-18 작업 일보 · T-19 라인 현황판 · T-21 스캔 원장 · T-22 호출 현황 · 백엔드 `fs/pop/calls.py`·`fs/pop/board.py` · 교차 조회 `mes.interface.released_work_orders`·`wms.interface.pop_tasks` · 도움말 7편. 전체 메뉴 **205**. **POP 화면 22개가 모두 생겼다.** 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **POP-1g 시드·런처 타일·운영 배포.** 시드 첫 줄은 여전히 **`wms.lot` 마스터 행**(없어서 창고 스캔이 예제 LOT을 거부한다)과 **MES 불량 코드·비가동 사유·공정 검사 기준**이다. 거기에 POP 자체 시드(단말 2~3대·작업자·지난 입력 몇 건·호출 한 건)를 더한다. `SEED_VERSION`을 올리고 운영 템플릿을 다시 만든다. `pop1`·`pop2`가 아직 운영에 올라가지 않았다.
+- **주의**:
+  - **취소 거부의 기준은 "가져갔는가"가 아니라 "반영됐는가"다.** 1d·1e의 가져오기가 `pop_import`에 **있기만 하면** "이미 반영된 입력"이라고 했다. 거부된 입력에는 되돌릴 것이 없으므로 그 취소까지 막으면 현장이 고칠 길이 끊긴다. 1f에서 `result='APPLIED'`로 고쳤다(mes·wms 둘 다, 테스트 3건). **같은 실행 안에서 원 입력을 먼저 기록하므로 `done`에 더하는 집합과 `applied` 집합을 섞지 말 것.**
+  - **T-17 취소는 WMS에 이미 채운 줄을 되돌리지 않는다.** 검수·피킹·불출은 `accepted_qty`·`picked_qty`·`issued_qty`에 줄을 채우는데, 그 입력을 취소해도 칸은 그대로 남는다(아직 확정 전이면 WMS 화면에서 고쳐야 한다). 1e에서 넘긴 숙제가 **그대로 남아 있다.**
+  - **목표는 POP가 쥐고 있지 않다.** 내 작업·현황판은 MES·WMS에서 읽어 계산만 한다. 합계를 `pop`에 저장하지 말 것.
+  - **묶어서 센 뒤 비율로 나누지 말 것.** 현황판 실적은 **입력 한 줄씩** 센다 — 묶음에 반영 비율을 곱하면 없는 숫자가 생긴다(1f에서 한 번 썼다가 고쳤다).
+  - **`released_work_orders`는 앞 단계 완료를 `NOT EXISTS`로 거른다.** 그 조건을 빼면 목록이 거짓말을 한다 — 현장이 집어 들었다가 순서 위반으로 거부당한다.
+  - **WMS `pop_tasks`는 `pending_tasks`가 아니다.** 공통 `pending_tasks(hr_employee_code)`와 이름이 겹쳐 DSN-90 C4에서 개명했다.
+  - **재제출은 명세가 있는 입력에는 내밀지 않는다.** 불량·검사·실사 줄은 원래 화면에서 다시 넣는다. 목록이 `lineCount`를 함께 읽는 이유다.
+  - **호출 상태는 OPEN → ACK → DONE 한 방향**이고 DB CHECK가 받친다(받지 않은 호출은 `done_at`을 넣을 수 없다). 유니크 인덱스(단말·종류당 하나)는 터지기 전에 한국어로 막는다.
+  - **한국어 조사를 코드로 만들지 말 것.** `${이름}을(를)`은 화면에 그대로 나온다 — 조사가 필요 없는 문장으로 쓴다(1f 브라우저에서 두 번 고쳤다).
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 단독은 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest backend/tests/test_pop_board.py backend/tests/test_mes_pop_import.py -q`(저장소 뿌리에서, 그 DB는 먼저 `alembic upgrade head`), 프런트는 `npm --prefix frontend test -- src/pop`. 브라우저는 `preview_start backend|frontend` 뒤 `/pop/terminals`에서 **생산 모드** 단말(설치 위치 `INJ`)·작업자 등록 → `/pop/station` → `/pop/tasks` → `/pop/call` → `/pop/calls` → `/pop/arrive` 확정 → `/pop/my-entries` 취소 → `/mes/pop-imports`. **MES를 한 번도 열지 않은 새 공간에서는 교차 조회가 "MES를 사용하지 않습니다"로 나온다** — 시드가 세대에 복사되지 않았기 때문이다. MES 화면을 한 번 열면 들어온다.
+
 ## 2026-12-24 POP-1e — 창고 스캔 T-10~T-15·W-16 가져오기 (다음: POP-1f 내 입력·호출·현황판·일보)
 
 - **브랜치**: `pop-1e` (main `a21b2c7` 기준). **담당**: Claude Code. **마이그레이션 1건(pop2)·시드 없음.**

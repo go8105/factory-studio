@@ -284,7 +284,7 @@
 | 함수 | 돌려주는 것 | 쓰는 곳 |
 |---|---|---|
 | `pop_context(barcode)` | 바코드 값의 대상(LOT·박스·팔레트·지시·작업자·설비)과 다음 허용 동작 | POP 스캔 화면 |
-| `released_work_orders()` | 발행된 작업지시·경로 | POP |
+| `released_work_orders(process_code)` | 발행된 작업지시 중 **그 공정이 다음 단계인 LOT**(앞 단계 미완료는 뺀다) | POP 내 작업 목록(T-02)·라인 현황판(T-19) |
 | `production_results(month)` | 제품별 생산(양품) 수량 | ERP 원가 배부(F36) |
 | `subcontract_results()` | 외주 입고 확정분 | ERP 외주비(F34)·WMS |
 | `material_adjustments()` | 확정 비계획 입출고·폐기 | WMS 재고 반영(Q2) |

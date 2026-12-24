@@ -209,3 +209,59 @@ def test_g_an_unknown_material_lot_is_named_in_the_reason(standing):
     )
     _import(client, created)
     assert "NO-SUCH-LOT" in _rows(client)[entry]["rejectReason"]
+
+
+def _cancel(client, created, entry_no):
+    answer = _post(
+        client,
+        created,
+        f"{POP}/entries/cancel",
+        {"terminalCode": "T-INJ1", "entryNo": entry_no},
+    )
+    assert answer.status_code == 201, answer.text
+    return answer.json()["data"]["entryNo"]
+
+
+def test_h_cancelling_before_the_import_skips_both(standing):
+    """아직 가져가지 않은 입력의 취소는 받아 준다 — 둘 다 반영하지 않고 끝낸다(F44)."""
+    client, created = standing
+    entry = _confirm(
+        client, created, {"entryKind": "ARRIVE", "lotNo": _lot(client, "ready")}
+    )
+    cancel = _cancel(client, created, entry)
+    counts = _import(client, created)
+    assert (counts["applied"], counts["rejected"]) == (0, 2)
+    rows = _rows(client)
+    assert rows[entry]["rejectReason"] == "현장에서 취소한 입력입니다."
+    assert "취소 처리했습니다" in rows[cancel]["rejectReason"]
+
+
+def test_i_cancelling_what_already_landed_is_refused(standing):
+    """이미 반영된 것은 POP가 되돌리지 못한다 — MES 화면에서 정정하라고 말한다."""
+    client, created = standing
+    entry = _confirm(
+        client, created, {"entryKind": "ARRIVE", "lotNo": _lot(client, "ready")}
+    )
+    assert _import(client, created)["applied"] == 1
+    cancel = _cancel(client, created, entry)
+    _import(client, created)
+    assert "이미 반영된 입력입니다" in _rows(client)[cancel]["rejectReason"]
+
+
+def test_j_cancelling_a_rejected_entry_is_not_called_applied(standing):
+    """거부된 입력에는 되돌릴 것이 없다. 그 취소까지 '이미 반영됨'으로 막으면 길이 끊긴다."""
+    client, created = standing
+    entry = _confirm(
+        client,
+        created,
+        {
+            "entryKind": "COMPLETE",
+            "lotNo": _lot(client, "in_progress"),
+            "goodQty": "1",
+            "defectQty": "0",
+        },
+    )
+    assert _import(client, created)["rejected"] == 1
+    cancel = _cancel(client, created, entry)
+    _import(client, created)
+    assert "취소 처리했습니다" in _rows(client)[cancel]["rejectReason"]
