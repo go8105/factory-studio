@@ -44,6 +44,13 @@
       "helpKey": "mes/m-05"
     },
     {
+      "id": "pop_scan",
+      "label": "현장 단말 스캔 입력",
+      "module": "pop",
+      "kind": "solution",
+      "helpKey": "pop/t-03"
+    },
+    {
       "id": "operation_result",
       "label": "실적 확정",
       "module": "mes",
@@ -205,6 +212,24 @@
       "from": "operation_run",
       "to": "operation_result",
       "label": "실행 결과를 확정한다",
+      "kind": "solution"
+    },
+    {
+      "from": "work_order",
+      "to": "pop_scan",
+      "label": "발행한 지시가 단말의 할 일이 된다(MES 조회)",
+      "kind": "solution"
+    },
+    {
+      "from": "pop_scan",
+      "to": "operation_result",
+      "label": "확정 입력을 MES가 가져가 자기 규칙으로 다시 검증한다",
+      "kind": "solution"
+    },
+    {
+      "from": "pop_scan",
+      "to": "inventory_move",
+      "label": "창고 입력을 WMS가 가져가 재고를 움직인다",
       "kind": "solution"
     },
     {

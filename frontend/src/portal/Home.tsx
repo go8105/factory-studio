@@ -52,6 +52,12 @@ export const solutions = [
     to: "/spc",
   },
   {
+    key: "pop",
+    name: "현장 단말",
+    description: "바코드 스캔에서 확정, MES·WMS 반영까지",
+    to: "/pop",
+  },
+  {
     key: "gw",
     name: "그룹웨어",
     description: "기안·순차 결재에서 게시·정정 기록까지",
@@ -174,6 +180,15 @@ function AppIcon({ kind }: { kind: (typeof solutions)[number]["key"] }) {
           <circle cx="24" cy="16" r="7" fill="#5d6f7e" />
           <path d="M10 42c0-8 6-13 14-13s14 5 14 13Z" fill="#8c93a0" />
           <rect x="29" y="30" width="12" height="9" rx="2" fill="#a69574" />
+        </>
+      ) : kind === "pop" ? (
+        <>
+          <rect x="14" y="6" width="20" height="36" rx="4" fill="#5d6f7e" />
+          <rect x="18" y="11" width="12" height="9" rx="1.5" fill="#dfe3e6" />
+          <rect x="18" y="24" width="4" height="4" fill="#a0a6af" />
+          <rect x="26" y="24" width="4" height="4" fill="#a0a6af" />
+          <rect x="18" y="32" width="4" height="4" fill="#a0a6af" />
+          <rect x="26" y="32" width="4" height="4" fill="#c86f4a" />
         </>
       ) : kind === "wms" ? (
         <>

@@ -17,22 +17,9 @@
       "status": "implemented",
       "to": "/erp",
       "summary": "수주에서 출하, 매출과 수금까지",
-      "receives": [
-        "MES 완제품 입고 수량(코드 스냅샷)",
-        "WMS 출고 결과"
-      ],
-      "gives": [
-        "판매계획 → MES 생산계획",
-        "출하지시 → WMS 출고"
-      ],
-      "rel": [
-        "mes",
-        "wms",
-        "scm",
-        "crm",
-        "tms",
-        "elb"
-      ],
+      "receives": ["MES 완제품 입고 수량(코드 스냅샷)", "WMS 출고 결과"],
+      "gives": ["판매계획 → MES 생산계획", "출하지시 → WMS 출고"],
+      "rel": ["mes", "wms", "scm", "crm", "tms", "elb"],
       "field": "경영·협업"
     },
     {
@@ -43,17 +30,9 @@
       "status": "planned",
       "to": null,
       "summary": "전사 요약 대시보드·공지. 로그인·앱 진입은 지금처럼 포털이 맡는다",
-      "receives": [
-        "모든 솔루션 요약 조회"
-      ],
-      "gives": [
-        "전사 대시보드·공지"
-      ],
-      "rel": [
-        "erp",
-        "mes",
-        "fems"
-      ],
+      "receives": ["모든 솔루션 요약 조회"],
+      "gives": ["전사 대시보드·공지"],
+      "rel": ["erp", "mes", "fems"],
       "order": 9,
       "field": "경영·협업"
     },
@@ -65,15 +44,9 @@
       "status": "implemented",
       "to": "/gw",
       "summary": "전자결재·게시판. ERP 전표 결재와 연결한다",
-      "receives": [
-        "ERP 전표(결재 대상)"
-      ],
-      "gives": [
-        "결재 상태 배지 → ERP(읽기 전용)"
-      ],
-      "rel": [
-        "erp"
-      ],
+      "receives": ["ERP 전표(결재 대상)"],
+      "gives": ["결재 상태 배지 → ERP(읽기 전용)"],
+      "rel": ["erp"],
       "order": 10,
       "field": "경영·협업"
     },
@@ -85,19 +58,12 @@
       "status": "implemented",
       "to": "/hr",
       "summary": "사원·발령에서 근태·휴가, 급여 확정까지",
-      "receives": [
-        "core 공통 휴일 달력"
-      ],
+      "receives": ["core 공통 휴일 달력"],
       "gives": [
         "사원·부서 코드(모든 솔루션 'HR에서 가져오기')",
         "확정 급여 부서·항목별 합계 → ERP 급여 전표"
       ],
-      "rel": [
-        "erp",
-        "gw",
-        "mes",
-        "eip"
-      ],
+      "rel": ["erp", "gw", "mes", "eip"],
       "field": "경영·협업"
     },
     {
@@ -109,13 +75,8 @@
       "to": null,
       "summary": "설계 BOM·도면·설계 변경(ECO)의 원천",
       "receives": [],
-      "gives": [
-        "품목·BOM 개정 → MES 기준정보·BOM"
-      ],
-      "rel": [
-        "mes",
-        "erp"
-      ],
+      "gives": ["품목·BOM 개정 → MES 기준정보·BOM"],
+      "rel": ["mes", "erp"],
       "order": 5,
       "field": "영업·제품"
     },
@@ -127,18 +88,9 @@
       "status": "planned",
       "to": null,
       "summary": "영업 기회·고객 클레임 관리",
-      "receives": [
-        "ERP 출하·매출 이력",
-        "QMS 판정 결과"
-      ],
-      "gives": [
-        "영업 기회 → ERP 견적·수주",
-        "고객 클레임 → QMS"
-      ],
-      "rel": [
-        "erp",
-        "qms"
-      ],
+      "receives": ["ERP 출하·매출 이력", "QMS 판정 결과"],
+      "gives": ["영업 기회 → ERP 견적·수주", "고객 클레임 → QMS"],
+      "rel": ["erp", "qms"],
       "order": 6,
       "field": "영업·제품"
     },
@@ -150,20 +102,9 @@
       "status": "planned",
       "to": "/cards/scm",
       "summary": "공급망 가시성·수요 예측·공급업체 평가",
-      "receives": [
-        "ERP 수주",
-        "WMS 입고",
-        "QMS 판정"
-      ],
-      "gives": [
-        "수요 예측 → ERP 판매계획"
-      ],
-      "rel": [
-        "erp",
-        "wms",
-        "tms",
-        "elb"
-      ],
+      "receives": ["ERP 수주", "WMS 입고", "QMS 판정"],
+      "gives": ["수요 예측 → ERP 판매계획"],
+      "rel": ["erp", "wms", "tms", "elb"],
       "order": 7,
       "field": "공급망·물류"
     },
@@ -175,19 +116,9 @@
       "status": "planned",
       "to": null,
       "summary": "소모품·공구 전자구매. CMMS 부품 요청을 받아 구매한다",
-      "receives": [
-        "CMMS 부품 요청",
-        "WMS 재고 부족"
-      ],
-      "gives": [
-        "입고 → WMS",
-        "매입 → ERP 매입채무"
-      ],
-      "rel": [
-        "cmms",
-        "wms",
-        "erp"
-      ],
+      "receives": ["CMMS 부품 요청", "WMS 재고 부족"],
+      "gives": ["입고 → WMS", "매입 → ERP 매입채무"],
+      "rel": ["cmms", "wms", "erp"],
       "order": 8,
       "field": "공급망·물류"
     },
@@ -199,19 +130,9 @@
       "status": "implemented",
       "to": "/wms",
       "summary": "창고·위치 재고 원장, 입출고 반영과 조정까지",
-      "receives": [
-        "MES 완제품 입고",
-        "ERP 출하지시"
-      ],
-      "gives": [
-        "재고 원장 조회 → MES·ERP"
-      ],
-      "rel": [
-        "mes",
-        "erp",
-        "tms",
-        "scm"
-      ],
+      "receives": ["MES 완제품 입고", "ERP 출하지시"],
+      "gives": ["재고 원장 조회 → MES·ERP"],
+      "rel": ["mes", "erp", "tms", "scm"],
       "field": "공급망·물류"
     },
     {
@@ -222,18 +143,9 @@
       "status": "planned",
       "to": null,
       "summary": "배차·운송·운임. WMS 확장(트럭 도착·출고 예약) 뒤에 만든다",
-      "receives": [
-        "ERP 출하지시",
-        "WMS 출고"
-      ],
-      "gives": [
-        "배송 완료 → ERP 출하"
-      ],
-      "rel": [
-        "erp",
-        "wms",
-        "scm"
-      ],
+      "receives": ["ERP 출하지시", "WMS 출고"],
+      "gives": ["배송 완료 → ERP 출하"],
+      "rel": ["erp", "wms", "scm"],
       "order": 4,
       "field": "공급망·물류"
     },
@@ -245,16 +157,9 @@
       "status": "planned",
       "to": null,
       "summary": "원격 지원 요청·전문가 배정·단계별 작업 안내 기록(영상·AR 없음)",
-      "receives": [
-        "MES·CMMS 현장 이슈"
-      ],
-      "gives": [
-        "작업 안내·완료 기록"
-      ],
-      "rel": [
-        "mes",
-        "cmms"
-      ],
+      "receives": ["MES·CMMS 현장 이슈"],
+      "gives": ["작업 안내·완료 기록"],
+      "rel": ["mes", "cmms"],
       "order": 11,
       "field": "경영·협업"
     },
@@ -266,23 +171,9 @@
       "status": "implemented",
       "to": "/mes",
       "summary": "계획에서 실적, 패킹과 입고까지",
-      "receives": [
-        "ERP 판매계획"
-      ],
-      "gives": [
-        "실적 → QMS 검사·FEMS 생산량",
-        "완제품 입고 → WMS"
-      ],
-      "rel": [
-        "erp",
-        "qms",
-        "wms",
-        "fems",
-        "pop",
-        "spc",
-        "cmms",
-        "plm"
-      ],
+      "receives": ["ERP 판매계획"],
+      "gives": ["실적 → QMS 검사·FEMS 생산량", "완제품 입고 → WMS"],
+      "rel": ["erp", "qms", "wms", "fems", "pop", "spc", "cmms", "plm"],
       "field": "생산·품질"
     },
     {
@@ -293,16 +184,9 @@
       "status": "implemented",
       "to": "/spc",
       "summary": "측정 부분군에서 관리도, 이상 조치와 공정능력까지",
-      "receives": [
-        "MES 공정 실행(LOT·공정·설비, 읽기 전용 조회)"
-      ],
-      "gives": [
-        "미조치 이상 LOT → QMS \"SPC 이상\" 배지"
-      ],
-      "rel": [
-        "mes",
-        "qms"
-      ],
+      "receives": ["MES 공정 실행(LOT·공정·설비, 읽기 전용 조회)"],
+      "gives": ["미조치 이상 LOT → QMS \"SPC 이상\" 배지"],
+      "rel": ["mes", "qms"],
       "field": "생산·품질"
     },
     {
@@ -313,17 +197,9 @@
       "status": "implemented",
       "to": "/qms",
       "summary": "검사 기준에서 판정, 보류와 처분까지",
-      "receives": [
-        "MES LOT·실적(읽기 전용 조회)"
-      ],
-      "gives": [
-        "판정·보류 배지 → MES"
-      ],
-      "rel": [
-        "mes",
-        "spc",
-        "crm"
-      ],
+      "receives": ["MES LOT·실적(읽기 전용 조회)"],
+      "gives": ["판정·보류 배지 → MES"],
+      "rel": ["mes", "spc", "crm"],
       "field": "생산·품질"
     },
     {
@@ -334,22 +210,9 @@
       "status": "planned",
       "to": null,
       "summary": "예방보전·고장 작업지시. BEMS·FEMS 경보를 정비로 잇는다",
-      "receives": [
-        "MES 설비·가동",
-        "BEMS 경보",
-        "WMS 부품 재고(WMS 확장 뒤)"
-      ],
-      "gives": [
-        "보전 중 설비 정지 → MES",
-        "부품 요청 → ELB/MRO"
-      ],
-      "rel": [
-        "mes",
-        "fems",
-        "bems",
-        "wms",
-        "elb"
-      ],
+      "receives": ["MES 설비·가동", "BEMS 경보", "WMS 부품 재고(WMS 확장 뒤)"],
+      "gives": ["보전 중 설비 정지 → MES", "부품 요청 → ELB/MRO"],
+      "rel": ["mes", "fems", "bems", "wms", "elb"],
       "order": 2,
       "field": "생산·품질"
     },
@@ -361,17 +224,9 @@
       "status": "implemented",
       "to": "/fems",
       "summary": "계측에서 원단위, 목표와 요금까지",
-      "receives": [
-        "MES 생산량(원단위 분모)"
-      ],
-      "gives": [
-        "계측·배분 조회 → BEMS"
-      ],
-      "rel": [
-        "mes",
-        "bems",
-        "cmms"
-      ],
+      "receives": ["MES 생산량(원단위 분모)"],
+      "gives": ["계측·배분 조회 → BEMS"],
+      "rel": ["mes", "bems", "cmms"],
       "field": "에너지"
     },
     {
@@ -382,16 +237,9 @@
       "status": "implemented",
       "to": "/bems",
       "summary": "공용 에너지 분해, 공조 운전·설정값·경보까지",
-      "receives": [
-        "FEMS 계측(읽기 전용 조회)"
-      ],
-      "gives": [
-        "공조 경보 → CMMS(예정)"
-      ],
-      "rel": [
-        "fems",
-        "cmms"
-      ],
+      "receives": ["FEMS 계측(읽기 전용 조회)"],
+      "gives": ["공조 경보 → CMMS(예정)"],
+      "rel": ["fems", "cmms"],
       "field": "에너지"
     },
     {
@@ -399,19 +247,12 @@
       "abbr": "POP",
       "name": "현장 단말",
       "layer": "현장단말",
-      "status": "planned",
-      "to": null,
-      "summary": "현장 작업자 입력 단말. 확정한 입력을 MES가 가져간다",
-      "receives": [
-        "MES 작업지시"
-      ],
-      "gives": [
-        "확정 실적·불량·투입 → MES가 가져오기"
-      ],
-      "rel": [
-        "mes"
-      ],
-      "order": 3,
+      "status": "implemented",
+      "to": "/pop",
+      "summary": "현장 단말 스캔 입력. 확정한 입력을 MES·WMS가 가져간다",
+      "receives": ["MES 작업지시", "WMS 입고·적치·피킹·불출·실사 지시"],
+      "gives": ["확정 실적·불량·투입·재고 이동 → MES·WMS가 가져오기"],
+      "rel": ["mes", "wms"],
       "field": "생산·품질"
     },
     {
@@ -428,11 +269,5 @@
       "field": "경영·협업"
     }
   ],
-  "fields": [
-    "생산·품질",
-    "공급망·물류",
-    "에너지",
-    "영업·제품",
-    "경영·협업"
-  ]
+  "fields": ["생산·품질", "공급망·물류", "에너지", "영업·제품", "경영·협업"]
 }

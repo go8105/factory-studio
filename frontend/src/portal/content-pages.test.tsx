@@ -57,7 +57,7 @@ it("BEMS는 구현했으므로 설명 카드가 없다(SCM만)", () => {
 it("P-03 업무 노드는 해당 솔루션 도움말로 연결된다", async () => {
   show("/flow");
   expect(
-    await screen.findByRole("link", { name: /07 \/ MES 실적 확정/ }),
+    await screen.findByRole("link", { name: /08 \/ MES 실적 확정/ }),
   ).toHaveAttribute("href", "/help/mes/m-07");
 });
 it("P-03 실적 확정 뒤 품질검사·패킹 연결은 모두 실선이다", async () => {
