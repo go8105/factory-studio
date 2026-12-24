@@ -42,7 +42,7 @@ Claude Code. 브랜치 `pop-1e`(main `a21b2c7` 기준). **마이그레이션 1�
 - 백엔드 `test_wms_pop_import.py` **11 passed**(지시가 따라옴·줄을 채우고 마지막에 확정·예정 초과 거부·부족 사유·적치가 재고를 옮김·이동 전표·실사는 장부 없이·실사 잠금 거부·불출·피킹·두 번 반영 안 함). 기존 WMS·POP 회귀 **82 passed**.
 - 프런트 `scan.test.tsx` **12 passed**(창고 4건 추가), 전체 **935**. 타입·lint·포맷 0.
 - 브라우저(새 게스트 공간 386/393): T-10 RM-PBT 100 → W-16 가져오기 **반영됨** → IN-20261224-002가 INSPECTED가 되고 적치 작업 PT-20261224-001이 생겼다. T-15 LT-0007 120개 F-A01→F-A02 → 재고가 1920 → 1800+120. T-14 F-A02에서 118 → 장부 120·차이 −2. 실사를 연 채 T-15를 다시 하니 **"실사(CT-20261224-001) 중인 위치는 재고를 옮길 수 없습니다"**로 거부됐다. 두 번째 가져오기는 `skipped`로 넘어갔다. 백엔드 5xx 0.
-- 로컬 CI **1~5단계**: CI_RESULT
+- 로컬 CI(새 DB `factory_studio_pop1e5_test`): 1단계 db:validate 0·격리 R1~R6 0·tools unittest 143 OK, 2단계 ruff 0, 3단계 pytest **3,045 passed · 55 skipped · 1 failed**. 실패는 `test_gw_identity_journal.py::test_company_route_cli_binds_current_policy_and_actual_suspend` 하나로, **직렬로 다시 돌리면 3 passed**다(병렬 작업자에서만 나는 기존 간헐 실패, 1e 변경과 닿는 곳이 없다). 3단계가 멈춰 4·5단계는 손으로 돌렸다 — perf 1 passed, `clear_test_data` → downgrade base → upgrade head → DDL 대조 **0**, 프런트 typecheck·lint·format·build 0 · vitest **935**/111파일.
 
 # 2026-12-23 POP-1d — 생산 스캔 일곱 화면과 MES 가져오기 (T-03~T-09·M-23)
 
