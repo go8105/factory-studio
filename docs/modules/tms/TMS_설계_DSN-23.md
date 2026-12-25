@@ -159,6 +159,20 @@ TMS = **피킹이 끝난 출하를 차량에 배정(배차)하고, 상차 → �
 | WMS | `picked_shipments()`(신규) · 입고 예정 조회 `inbound_notices(open=True)`(신규) | 피킹 완료 출하지시, 조달 방문 |
 | MES | `items()`(있음, 단위 중량 포함) | 적재율 |
 
+### 6-1. 1b에서 실제로 만든 것 (2026-12-25)
+
+| 함수 | 상태 |
+|---|---|
+| ERP `shipment_orders()` · `purchase_orders(open_only=True)` · `partners()` | **있다.** 설계서가 적은 `open_shipment_orders()`는 **없는 이름**이다 — 확정 출하지시는 `shipment_orders()`가 상태와 함께 전부 주고, 거르는 것은 읽는 쪽(1d)이 한다 |
+| WMS `picked_shipments()` | **신설.** `[{shipmentOrderNo, pickNo, pickedAt}]` — 피킹을 마치고 ERP 출하지시를 가리키는 예약만. **수량은 주지 않는다**(배차 대상과 적재 중량은 ERP 출하지시 줄에서 온다) |
+| WMS `inbound_notices(open_only=True)` | **신설.** 줄(품목·예정 수량)까지. 기본은 아직 도착하지 않은 것(PLANNED)만 |
+| MES `items()` | **`unitWeightKg` 추가.** 값이 없으면 `'0'`이 아니라 None이다 — 읽는 쪽이 '모른다'로 다룬다(D1) |
+| TMS `loaded_shipments` · `deliveries` · `inbound_arrivals` · `carrier_settlements` · `monthly_summary` | **신설**(`fs/tms/interface.py`) |
+
+정한 것 둘:
+- **조달 도착은 운행 완료 시각이다**(`tms.dispatch.completed_at`). 방문(상차)은 공급처에서 일어나고, 차가 공장에 들어온 때는 그 운행이 끝난 때다.
+- **정시 = 운행일 안에 인수.** 약속 시각 칸이 없다(`dispatch_stop`에 없다). 끝난 방문이 없으면 정시율은 0%가 아니라 None이다.
+
 **TMS가 제공하는 것**
 
 | 함수 | 돌려주는 것 | 쓰는 곳 |

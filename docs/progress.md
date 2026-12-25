@@ -1,3 +1,32 @@
+# 2026-12-25 TMS-1b — 교차 조회 계약 7종 (DB 변경·화면 없음)
+
+Claude Code. 브랜치 `tms-1b`(main `ef2752fe` 기준). **마이그레이션 0건.** TMS가 읽을 것과 내줄 것의 **계약만** 만들었다. 소비자는 1d(배차)·1e(ERP 고리)·1f(WMS 고리)에서 생긴다.
+
+## 만든 것
+- **`fs/tms/interface.py` 신설** — TMS가 내주는 5종. `loaded_shipments(since)`(ERP 출하 확정 대기) · `deliveries(since)`(납품 확인·반품 후보) · `inbound_arrivals(since)`(WMS 입고 예정 차량·도착) · `carrier_settlements(month)`(ERP 직접 매입) · `monthly_summary(month)`(EIP 타일).
+- **WMS `picked_shipments()` 신설** — 피킹을 마치고 ERP 출하지시를 가리키는 예약만. `[{shipmentOrderNo, pickNo, pickedAt}]`.
+- **WMS `inbound_notices(open_only=True)` 신설** — 입고 예정 + 줄(품목·예정 수량). 기본은 아직 도착하지 않은 것(PLANNED)만.
+- **MES `items()`에 `unitWeightKg`** — 적재율의 유일한 원천(D1). 값이 없으면 `'0'`이 아니라 **None**이다.
+- `conftest.PROVIDERS`에 `"tms": ("erp", "wms", "mes")`.
+
+## 설계서와 다른 것 하나
+설계서 §6의 **ERP `open_shipment_orders()`는 없는 이름**이다. 확정 출하지시는 `shipment_orders()`가 상태와 함께 전부 주고, 거르는 것은 읽는 쪽(1d)이 한다. `purchase_orders(open_only=True)`·`partners()`는 그대로 있다. **ERP 쪽은 1b에서 손대지 않았다.**
+
+## 정한 것 둘 — 칸이 없어서 정의가 필요했다
+- **조달 도착 = 운행 완료 시각**(`tms.dispatch.completed_at`). 방문(상차)은 공급처에서 일어나고, **차가 공장에 들어온 때는 그 운행이 끝난 때다**. 방문의 `finished_at`을 도착이라고 하면 공급처 상차 시각을 WMS 입고 도착으로 적게 된다.
+- **정시 = 운행일 안에 인수.** `dispatch_stop`에 약속 시각 칸이 없다. **끝난 방문이 없으면 정시율은 0%가 아니라 None**이다 — 0%는 "다 늦었다"는 뜻이라 거짓말이 된다.
+
+## 수량은 WMS가 주지 않는다
+`picked_shipments()`는 피킹 수량을 빼고 번호·시각만 준다. 배차 대상과 적재 중량은 **ERP 출하지시 줄**에서 오고(D2 — 피킹 전 출하도 배차 대상이다), 피킹 완료는 **배지**일 뿐이다. 두 원천에서 수량을 받으면 어느 쪽이 맞는지 화면이 판단해야 한다.
+
+## 검증
+- 로컬 CI 1~5단계 **전 단계 통과**(`TEST_DB=fs_tms1b_ci_test`, 새 DB): pytest **3,069 통과·55 생략·0 실패**(26분) + perf 1, vitest **944**/112파일, db:validate 0·격리 R1~R6 0, 마이그레이션 왕복·DDL 대조 0(315표·3,641칼럼·FK 796).
+- 신규 계약 검사 **9건**(`backend/tests/test_tms_interfaces.py`) — TMS 꺼짐 → 다섯 함수 None, 상차/취소/미상차 가리기, 끝난 배송만, 조달 도착 = 운행 완료, 확정 정산만·월 필터, 정시율 50%·운송비 합, WMS 피킹·입고 예정, MES 단위 중량.
+- `mes.items()`를 쓰는 WMS·SPC·QMS 경로 회귀 97건 통과(키가 하나 늘어도 깨지지 않는다).
+
+## 화면에 나타나는 변화는 없다
+API도 화면도 없다. 보이는 것은 **1c 기준정보**부터다.
+
 # 2026-12-25 TMS-1a — 운송관리 DB (DB만, 화면 없음)
 
 Claude Code. 브랜치 `tms-1a`(main `6e5dc836` 기준). W3의 **마지막 솔루션**. DSN-23 설계를 그대로 옮겼다. 전체 **305 → 315표**(tms 10), 칼럼 3,641, FK 775 → **796**. schema **v0.37.1 → v0.38.0**.

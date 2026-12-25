@@ -91,12 +91,16 @@ def enabled(connection: Connection, scoped: AuthContext) -> bool:
 def items(
     connection: Connection, scoped: AuthContext, item_type: str | None = "finished"
 ) -> list[dict[str, Any]] | None:
-    """사용 중인 품목. 기본은 완제품(QMS 검사 기준 대상), None이면 전 품목(WMS 가져오기). MES가 꺼져 있으면 None."""
+    """사용 중인 품목. 기본은 완제품(QMS 검사 기준 대상), None이면 전 품목(WMS 가져오기). MES가 꺼져 있으면 None.
+
+    단위 중량은 TMS 적재율의 유일한 원천이다(DSN-23 D1 — 부피 원천은 없다). 값이 없는 품목은
+    None이다. 읽는 쪽은 '0'이 아니라 '모른다'로 다룬다.
+    """
     if not _enabled(connection, scoped):
         return None
     rows = connection.execute(
         text(
-            "SELECT item_code, name, base_unit, item_type FROM mes.item "
+            "SELECT item_code, name, base_unit, item_type, unit_weight_kg FROM mes.item "
             "WHERE workspace_id=:w AND generation_id=:g AND is_active "
             "AND (CAST(:type AS text) IS NULL OR item_type=:type) ORDER BY item_code"
         ),
@@ -108,6 +112,9 @@ def items(
             "name": r["name"],
             "baseUnit": r["base_unit"],
             "itemType": r["item_type"],
+            "unitWeightKg": None
+            if r["unit_weight_kg"] is None
+            else str(r["unit_weight_kg"]),
         }
         for r in rows
     ]

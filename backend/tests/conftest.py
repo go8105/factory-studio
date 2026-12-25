@@ -212,6 +212,8 @@ PROVIDERS = {
     "gw": ("erp",),
     # POP는 스캔할 때 MES·WMS에 "이 바코드가 무엇인가"를 묻는다(DSN-22 §6).
     "pop": ("mes", "wms"),
+    # TMS는 배차 대상(ERP 출하지시)·피킹 완료(WMS)·단위 중량(MES)을 읽는다(DSN-23 §6).
+    "tms": ("erp", "wms", "mes"),
 }
 
 
