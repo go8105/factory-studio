@@ -1195,6 +1195,24 @@
       "title": "운송관리",
       "screens": [
         {
+          "path": "dispatch-candidates",
+          "id": "R-02",
+          "label": "배차 대상",
+          "group": "배차"
+        },
+        {
+          "path": "dispatch-plan",
+          "id": "R-03",
+          "label": "배차 계획",
+          "group": "배차"
+        },
+        {
+          "path": "dispatches",
+          "id": "R-04",
+          "label": "배차 상세·상차",
+          "group": "배차"
+        },
+        {
           "path": "vehicles",
           "id": "R-10",
           "label": "차량·기사",

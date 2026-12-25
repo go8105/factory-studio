@@ -517,21 +517,16 @@ def test_i_mes_items_carry_unit_weight(scoped):
     """단위 중량은 TMS 적재율의 유일한 원천이다. 없는 품목은 '0'이 아니라 None."""
     engine, context = scoped
     with engine.begin() as connection:
-        code = connection.execute(
-            text(
-                "SELECT item_code FROM mes.item WHERE workspace_id=:w "
-                "AND generation_id=:g AND is_active ORDER BY item_code LIMIT 1"
-            ),
-            _scope(context),
-        ).scalar_one()
         items = {r["itemCode"]: r for r in mes.items(connection, context, None)}
-        assert items[code]["unitWeightKg"] is None
+        # 완제품만 싣는다 — 시드가 완제품에만 값을 넣는다(TMS-1d).
+        assert items["FG-C100"]["unitWeightKg"] == "0.0450"
+        assert items["RM-PBT"]["unitWeightKg"] is None
         connection.execute(
             text(
                 "UPDATE mes.item SET unit_weight_kg=2.5 WHERE workspace_id=:w "
-                "AND generation_id=:g AND item_code=:c"
+                "AND generation_id=:g AND item_code='RM-PBT'"
             ),
-            {**_scope(context), "c": code},
+            _scope(context),
         )
         items = {r["itemCode"]: r for r in mes.items(connection, context, None)}
-        assert items[code]["unitWeightKg"] == "2.5000"
+        assert items["RM-PBT"]["unitWeightKg"] == "2.5000"

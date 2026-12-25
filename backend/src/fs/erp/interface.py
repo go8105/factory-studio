@@ -131,12 +131,19 @@ def open_shipment_qty(
 def shipment_orders(
     connection: Connection, scoped: AuthContext
 ) -> list[dict[str, Any]] | None:
-    """Scoped ERP demand references, including open/shipped/cancelled states (FS-026)."""
+    """Scoped ERP demand references, including open/shipped/cancelled states (FS-026).
+
+    거래처·납기는 **배차가 어디로 언제 가는지**를 정하는 값이라 함께 준다(DSN-23 F11).
+    거르는 것은 읽는 쪽이 한다 — 여기서는 상태를 그대로 붙여 전부 준다.
+    """
     if not enabled(connection, scoped):
         return None
     sql = """
-    SELECT so.ship_order_no,so.status,i.item_code,ol.order_qty,sl.unit,sl.line_no
+    SELECT so.ship_order_no,so.status,so.ordered_on,o.due_on,
+           p.partner_code,p.partner_name,i.item_code,ol.order_qty,sl.unit,sl.line_no
     FROM erp.shipment_order so
+    JOIN erp.sales_order o ON o.workspace_id=so.workspace_id AND o.generation_id=so.generation_id AND o.id=so.sales_order_id
+    JOIN erp.partner p ON p.workspace_id=o.workspace_id AND p.generation_id=o.generation_id AND p.id=o.partner_id
     JOIN erp.shipment_order_line ol ON ol.workspace_id=so.workspace_id AND ol.generation_id=so.generation_id AND ol.shipment_order_id=so.id
     JOIN erp.sales_order_line sl ON sl.workspace_id=ol.workspace_id AND sl.generation_id=ol.generation_id AND sl.id=ol.sales_order_line_id
     JOIN erp.item i ON i.workspace_id=sl.workspace_id AND i.generation_id=sl.generation_id AND i.id=sl.item_id
@@ -150,6 +157,10 @@ def shipment_orders(
             {
                 "shipmentOrderNo": row["ship_order_no"],
                 "status": row["status"],
+                "partnerCode": row["partner_code"],
+                "partnerName": row["partner_name"],
+                "orderedOn": _iso(row["ordered_on"]),
+                "dueOn": _iso(row["due_on"]),
                 "lines": [],
             },
         )

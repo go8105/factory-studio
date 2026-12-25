@@ -1,3 +1,19 @@
+## 2026-12-25 TMS-1d — 배차 대상·계획·상차 (다음: TMS-1e 배송 실행 + ERP 고리)
+
+- **브랜치**: `tms-1d` (main `034c2544` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 값 변경 있음.**
+- **끝난 것**: `fs/tms/dispatch.py` 신설(대상·계획·상차·출발·취소) · 화면 R-02·R-03·R-04 · 도움말 3편 · ERP `shipment_orders()`에 거래처·납기 · 시드에 완제품 단위 중량(`SEED_VERSION` → `sv-20261225-tms1d`). 메뉴 209 → **212**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1e 배송 실행 + ERP 고리** — R-06 기사: 내 배송 · R-07 기사: 도착·인수·실패(둘 다 **POP의 현장 단말 패턴 K 재사용**, `frontend/src/pop/terminal.tsx`가 본보기) · **ERP 출하 확정 대기**(ERP가 `tms.interface.loaded_shipments()`를 읽는 고리를 거기서 닫는다). 기사 식별은 **기사 코드 하나**다(§7-2에 남겨 둔 결정).
+- **주의**:
+  - **기사 화면에는 비밀번호가 없다.** 코드를 아는 사람은 남의 배송도 본다 — 체험 범위라 그대로 두되 화면·도움말에 적는다(R-10 도움말에 이미 적혀 있다).
+  - **방문 상태 CHECK가 빡빡하다**(c2255): DELIVERED·PARTIAL이면 인수자 필수, FAILED면 사유 필수, 셋 다 `finished_at` 필수. 배차 상태는 c2249 — DEPARTED는 `departed_at >= loaded_at`, COMPLETED는 `completed_at >= departed_at`.
+  - **운행 완료(COMPLETED)는 아직 없다.** 1e에서 모든 방문이 끝나면 배차를 완료로 넘기고, 그때 운임 행을 만든다(F31은 1f).
+  - **0은 거짓말이다.** 중량 모름 → "중량 모름", 실을 것 0kg → 적재율 null, WMS 꺼짐 → 피킹 '모름', ERP 꺼짐 → `sourceOff: "erp"`. 1e의 인수·실패 집계도 같은 규칙으로 쓴다.
+  - **시드의 단위 중량은 완제품 셋뿐이다.** 원자재·반제품은 일부러 비워 '모름'이 살아 있다 — 그 경우를 지우지 말 것.
+  - **도움말에서 닫는 `**` 앞에 따옴표·괄호를 두지 말 것.** 별표가 그대로 보인다(공통 검사가 잡는다).
+  - **새 세대에서 교차 조회가 '꺼짐'으로 보이면** 그 솔루션 화면을 한 번도 열지 않은 것이다(지연 시드 복사). 브라우저 확인 전에 ERP·MES·WMS 화면을 한 번씩 연다.
+  - 로컬 병렬 CI 3단계는 여전히 불안정하다. 재실행 전에 `<이름>_gw0~3_test` 워커 DB를 지운다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 배차만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_dispatch.py`, 화면은 `npm --prefix frontend test -- --maxWorkers=1 src/tms/`. 브라우저는 backend·frontend를 띄우고 **내 공간 → 예시 데이터 초기화**(새 시드를 받으려면 새 세대가 필요하다) 뒤 `/tms/dispatch-candidates`.
+
 ## 2026-12-25 TMS-1c — 기준정보 여섯·TMS 개통 (다음: TMS-1d 배차 R-02~R-04)
 
 - **브랜치**: `tms-1c` (main `22d7b6ce` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 없음.**

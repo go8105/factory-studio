@@ -85,7 +85,8 @@
       "tax": "TAXABLE",
       "spec": "2P 커넥터, 흑색",
       "cost": "520",
-      "price": "850"
+      "price": "850",
+      "weight": "0.0450"
     },
     {
       "code": "FG-C200",
@@ -95,7 +96,8 @@
       "tax": "TAXABLE",
       "spec": "4P 커넥터, 회색",
       "cost": "730",
-      "price": "1200"
+      "price": "1200",
+      "weight": "0.0620"
     },
     {
       "code": "FG-T300",
@@ -105,7 +107,8 @@
       "tax": "ZERO",
       "spec": "8극 터미널블록",
       "cost": "1480",
-      "price": "2450"
+      "price": "2450",
+      "weight": "0.1850"
     },
     {
       "code": "SF-H100",

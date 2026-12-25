@@ -124,3 +124,124 @@ export function RefSelect({
     </div>
   );
 }
+
+// ── 배차 (R-02~R-04) ─────────────────────────────────────────────────────────
+
+export type OrderLine = {
+  lineNo: number;
+  itemCode: string;
+  qty: string;
+  unit: string;
+};
+export type Candidate = {
+  shipmentOrderNo: string;
+  partnerCode: string;
+  partnerName: string;
+  dueOn: string | null;
+  lines: OrderLine[];
+  weightKg: string;
+  /** 한 줄이라도 단위 중량을 모르면 참. 적재율을 믿으면 안 된다는 뜻이다. */
+  weightUnknown: boolean;
+  pickedAt: string | null;
+  /** WMS가 꺼져 있으면 거짓 — '피킹 안 됨'이 아니라 '모른다'. */
+  pickingKnown: boolean;
+  dispatchNo: string | null;
+  deliveryPointCode: string | null;
+  deliveryPointName: string | null;
+};
+export type Candidates = { sourceOff: string | null; rows: Candidate[] };
+
+export type DispatchStatus =
+  "PLANNED" | "LOADED" | "DEPARTED" | "COMPLETED" | "CANCELLED";
+export type StopStatus =
+  | "PENDING"
+  | "LOADED"
+  | "ARRIVED"
+  | "DELIVERED"
+  | "PARTIAL"
+  | "FAILED"
+  | "CANCELLED";
+
+export const DISPATCH_LABEL: Record<DispatchStatus, string> = {
+  PLANNED: "계획",
+  LOADED: "상차 완료",
+  DEPARTED: "운행 중",
+  COMPLETED: "운행 완료",
+  CANCELLED: "취소",
+};
+export const DISPATCH_TONE: Record<
+  DispatchStatus,
+  "normal" | "warning" | "issue"
+> = {
+  PLANNED: "warning",
+  LOADED: "normal",
+  DEPARTED: "normal",
+  COMPLETED: "normal",
+  CANCELLED: "issue",
+};
+export const STOP_LABEL: Record<StopStatus, string> = {
+  PENDING: "상차 전",
+  LOADED: "상차 완료",
+  ARRIVED: "도착",
+  DELIVERED: "인수",
+  PARTIAL: "부분 인수",
+  FAILED: "실패",
+  CANCELLED: "취소",
+};
+export const STOP_TONE: Record<StopStatus, "normal" | "warning" | "issue"> = {
+  PENDING: "warning",
+  LOADED: "normal",
+  ARRIVED: "normal",
+  DELIVERED: "normal",
+  PARTIAL: "warning",
+  FAILED: "issue",
+  CANCELLED: "issue",
+};
+
+export type Stop = {
+  seq: number;
+  kind: "DELIVERY" | "PICKUP";
+  shipmentOrderNo: string | null;
+  poNo: string | null;
+  inboundNoticeNo: string | null;
+  weightKg: string;
+  status: StopStatus;
+  loadedAt: string | null;
+  arrivedAt: string | null;
+  finishedAt: string | null;
+  receiverName: string | null;
+  failReason: string | null;
+  note: string | null;
+  pointCode: string;
+  pointName: string;
+  address: string;
+  unloadNote: string | null;
+  zoneCode: string;
+  zoneName: string;
+};
+export type Dispatch = {
+  dispatchNo: string;
+  dispatchOn: string;
+  direction: "OUTBOUND" | "INBOUND";
+  status: DispatchStatus;
+  loadedAt: string | null;
+  departedAt: string | null;
+  completedAt: string | null;
+  totalWeightKg: string | null;
+  cancelReason: string | null;
+  vehicleNo: string;
+  ownership: Ownership;
+  maxWeightKg: string;
+  driverName: string;
+  driverCode: string;
+  stopCount: number;
+  pendingCount: number;
+  weightKg: string;
+  /** 실을 것이 0이면 null — 0%가 아니라 '계산 불가'다(단위 중량을 모르는 경우). */
+  loadRate: string | null;
+  stops?: Stop[];
+};
+
+export const weight = (value: string) =>
+  `${Number(value).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}kg`;
+export const today = () => new Date().toLocaleDateString("sv-SE");

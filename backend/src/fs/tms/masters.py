@@ -12,40 +12,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Connection, text
-
 from fs.common import master
 from fs.common.auth import AuthContext
-from fs.common.errors import ApiError
-
-MODULE = "tms"
-
-
-def _invalid(field: str, message: str) -> ApiError:
-    return ApiError(
-        400,
-        "VALIDATION_FAILED",
-        "입력값을 확인해 주세요.",
-        {"fields": {master.camel(field): message}},
-    )
-
-
-def _exists(
-    connection: Connection, scoped: AuthContext, table: str, row_id: int | None
-) -> bool:
-    if row_id is None:
-        return True
-    return (
-        connection.execute(
-            text(
-                f"SELECT 1 FROM {table} "
-                "WHERE workspace_id=:w AND generation_id=:g AND id=:id"
-            ),
-            {"w": scoped.workspace_id, "g": scoped.generation_id, "id": row_id},
-        ).first()
-        is not None
-    )
-
+from fs.tms.service import MODULE, _exists, _invalid
 
 CARRIER = master.Master(
     module=MODULE,
