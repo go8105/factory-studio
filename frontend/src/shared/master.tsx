@@ -61,7 +61,7 @@ export type MasterField<Draft> =
       note?: string;
     }
   | {
-      kind: "time";
+      kind: "time" | "date";
       key: keyof Draft & string;
       label: string;
       required?: boolean;
@@ -106,8 +106,12 @@ export type MasterSpec<Row extends { id: number | string }, Draft> = {
   actions?: ReactNode;
   /** 조건 체크박스 한 개 (예: 사용 중만 → "active=true") */
   filter?: { label: string; query: string };
-  /** 폼 아래에 직접 넣는 입력 */
-  extra?: (draft: Draft, set: (values: Partial<Draft>) => void) => ReactNode;
+  /** 폼 아래에 직접 넣는 입력. 서버가 돌려준 칸별 오류도 함께 받는다. */
+  extra?: (
+    draft: Draft,
+    set: (values: Partial<Draft>) => void,
+    errors: Record<string, string>,
+  ) => ReactNode;
   labels: {
     /** 등록 버튼·등록 패널 제목 */
     create: string;
@@ -460,12 +464,16 @@ export function MasterScreen<
                     }
                   />
                 );
-              if (field.kind === "number" || field.kind === "time")
+              if (
+                field.kind === "number" ||
+                field.kind === "time" ||
+                field.kind === "date"
+              )
                 return (
                   <Field
                     key={field.key}
                     label={field.label}
-                    type={field.kind === "time" ? "time" : "number"}
+                    type={field.kind === "number" ? "number" : field.kind}
                     step={field.kind === "time" ? 1 : undefined}
                     value={String(value ?? "")}
                     required={field.required}
@@ -510,7 +518,7 @@ export function MasterScreen<
                 </label>
               );
             })}
-            {spec.extra?.(draft, set)}
+            {spec.extra?.(draft, set, errors)}
           </FormPanel>
         )}
       </div>

@@ -39,6 +39,7 @@ const WmsRoutes = lazy(() => import("../wms"));
 const BemsRoutes = lazy(() => import("../bems"));
 const SpcRoutes = lazy(() => import("../spc"));
 const CmmsRoutes = lazy(() => import("../cmms"));
+const TmsRoutes = lazy(() => import("../tms"));
 const PopRoutes = lazy(() => import("../pop"));
 const HrRoutes = lazy(() => import("../hr"));
 const WorkOsRoutes = lazy(() => import("../flow"));
@@ -106,7 +107,7 @@ function Layout() {
   const { pathname } = useLocation();
   // 업무 화면(솔루션)은 사이드바·본문이 헤더 아래 높이를 모두 쓴다. 바닥글은 포털 화면에만 둔다.
   const work =
-    /^\/(fems|mes|erp|qms|wms|bems|spc|cmms|gw|hr|work-os|cad-cam)(\/|$)/.test(
+    /^\/(fems|mes|erp|qms|wms|bems|spc|cmms|tms|gw|hr|work-os|cad-cam)(\/|$)/.test(
       pathname,
     );
   const current = solutionFromPath(pathname);
@@ -273,6 +274,7 @@ function PortalRoutes() {
             <Route path="/bems/*" element={<BemsRoutes />} />
             <Route path="/spc/*" element={<SpcRoutes />} />
             <Route path="/cmms/*" element={<CmmsRoutes />} />
+            <Route path="/tms/*" element={<TmsRoutes />} />
             <Route path="/pop/*" element={<PopRoutes />} />
             <Route path="/hr/*" element={<HrRoutes />} />
             <Route path="/work-os/*" element={<WorkOsRoutes />} />

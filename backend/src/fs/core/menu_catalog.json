@@ -1190,6 +1190,37 @@
       ]
     },
     {
+      "key": "tms",
+      "name": "TMS",
+      "title": "운송관리",
+      "screens": [
+        {
+          "path": "vehicles",
+          "id": "R-10",
+          "label": "차량·기사",
+          "group": "기준정보"
+        },
+        {
+          "path": "carriers",
+          "id": "R-11",
+          "label": "운송사",
+          "group": "기준정보"
+        },
+        {
+          "path": "delivery-points",
+          "id": "R-12",
+          "label": "배송지·권역",
+          "group": "기준정보"
+        },
+        {
+          "path": "freight-rates",
+          "id": "R-13",
+          "label": "운임표",
+          "group": "기준정보"
+        }
+      ]
+    },
+    {
       "key": "hr",
       "name": "HR",
       "title": "인사관리",
