@@ -1,3 +1,16 @@
+## 2026-12-25 TMS-1a — 운송관리 DB (다음: TMS-1b 교차 조회 계약)
+
+- **브랜치**: `tms-1a` (main `6e5dc836` 기준). **담당**: Claude Code. **마이그레이션 `tms1`·시드 없음.**
+- **끝난 것**: `tools/apply_tms1.py`로 목표 설계의 tms 10표를 제품으로 · 마이그레이션 `tms1`(89문) · 모듈 키 `tms` · ERD `tms.mmd` 신설(14편) · DB설계서·목표 산출물 갱신. 전체 **315표**, schema **v0.38.0**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1b 교차 조회 계약.** 신설 둘 — WMS `picked_shipments()`(피킹 완료 출하지시)·`inbound_notices(open=True)`(조달 방문). MES `items()`에 **단위 중량**(`unit_weight_kg`)을 더한다. TMS 제공 5종(`loaded_shipments`·`deliveries`·`inbound_arrivals`·`carrier_settlements`·`monthly_summary`)은 읽을 표가 비어 있어도 계약과 테스트를 먼저 만든다(POP-1b와 같다). `conftest.PROVIDERS`에 `"tms": ("erp", "wms", "mes")`를 더해야 테스트 공간에 시드가 온다.
+- **주의**:
+  - **착수 전 결정 셋이 DSN-23 §7-2에 있다** — 적재율은 **중량만**(부피 원천이 어디에도 없다), 배차 대상은 **확정 출하지시 + 피킹 완료 배지**(시드에 피킹 지시가 없다), ERP·WMS 소비는 **고리마다 그 단계에서**(상차 1e, 조달 도착 1f).
+  - **올리기는 모듈 행을 넣지 않는다.** 되돌리기만 지운다(`build_migration.py`가 자동). 이미 있는 공간의 `tms` 모듈 행은 **1g 템플릿 재생성**으로 들어온다 — 그때까지 기존 공간에서는 TMS가 '꺼짐'이다.
+  - **모듈 키가 늘면 생성기의 한 줄이 길어진다.** TMS에서 ruff format 한도를 넘어 생성기를 고쳤다(줄 나눠 적기). 다음 솔루션은 그대로 지난다.
+  - **`SeedWriter.metadata.reflect`의 스키마 목록에 `tms`가 아직 없다.** TMS 시드를 넣는 1g에서 더한다(POP-1g에서 `pop`을 더했다).
+  - **`mes.item.unit_weight_kg`는 시드에 전부 NULL이다.** 1b에서 계약만 만들고, 값은 1g 시드에서 채운다 — 안 채우면 1d 적재율이 늘 '계산 불가'다.
+- **재현**: `TEST_DB=factory_studio_<새이름>_test bash tools/ci_local.sh`. 설계만 다시 옮기려면 `uv run --project backend python tools/apply_tms1.py`(멱등), 마이그레이션 재생성은 `uv run --project backend python tools/build_migration.py --revision tms1 --down pop2 --tables 'tms.*' --module-key tms --out backend/alembic/versions/20261225_tms1.py --title "TMS-1a 운송관리 스키마"`. 되돌리기 확인은 새 DB에 `upgrade head` → 시드 → `downgrade pop2` → `upgrade head`.
+
 ## 2026-12-24 POP-1g — 시드·런처 타일·업무 흐름 (다음: 운영 배포, 그 뒤 TMS DSN-23)
 
 - **브랜치**: `pop-1g` (main `870dd9f2` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 +36행.** `SEED_VERSION` → `sv-20261224-pop1g`.

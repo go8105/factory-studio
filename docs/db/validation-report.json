@@ -1,8 +1,8 @@
 {
-  "task": "POP-1e",
+  "task": "TMS-1a",
   "validation": "정적 메타데이터 검증 + FS-013 R1~R6",
   "database_applied": false,
-  "tables": 305,
+  "tables": 315,
   "tables_by_schema": {
     "bems": 21,
     "cmms": 12,
@@ -16,12 +16,13 @@
     "pop": 7,
     "qms": 15,
     "spc": 10,
+    "tms": 10,
     "wms": 23
   },
-  "columns": 3525,
-  "foreign_keys": 775,
-  "constraints_and_policies": 2208,
-  "source_sha256": "33617b9e107c0aae3d9747ed8cada3031f783ad60d7bea0944849cf6b4f70896",
+  "columns": 3641,
+  "foreign_keys": 796,
+  "constraints_and_policies": 2270,
+  "source_sha256": "0437cbef2a49f55336ade25b047c8a99fc820afa6c8c6c5d625076e3aa72f8aa",
   "errors": [],
   "not_tested": [
     "실제 DDL 적용",
