@@ -27,6 +27,7 @@ const DISPLAY: Record<string, string> = {
   spc: "SPC 공정관리",
   cmms: "CMMS 설비보전",
   pop: "POP 현장 단말",
+  tms: "TMS 운송관리",
   hr: "HR 인사·급여",
   flow: "Factory Flow",
 };
@@ -69,6 +70,7 @@ export const bemsScreens = screens("bems");
 export const spcScreens = screens("spc");
 export const cmmsScreens = screens("cmms");
 export const popScreens = screens("pop");
+export const tmsScreens = screens("tms");
 export const hrScreens = screens("hr");
 
 export const flowScreens = screens("flow");

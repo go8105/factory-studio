@@ -38,6 +38,14 @@ export function MenuIcon({
         <path d="m12 3 9 5-9 5-9-5Zm-9 5v10l9 5 9-5V8M12 13v10M7.5 5.5l9 5" />
       </>
     );
+  else if (menu?.module === "tms")
+    drawing = (
+      <>
+        <path d="M2 7h11v9H2ZM13 10h4l4 3v3h-8Z" />
+        <circle cx="7" cy="18" r="1.6" />
+        <circle cx="17" cy="18" r="1.6" />
+      </>
+    );
   else if (menu?.path === "dashboard" || menu?.group.includes("분석"))
     drawing = (
       <>
