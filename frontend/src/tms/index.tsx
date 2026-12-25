@@ -1,9 +1,12 @@
 // TMS 라우트 묶음. App에서 lazy로 불러 포털 첫 번들에서 분리한다.
 import { Navigate, Route, Routes } from "react-router-dom";
 import { NotFound } from "../shared/components";
+import { Candidates } from "./Candidates";
 import { Carriers } from "./Carriers";
 import { DeliveryPoints } from "./DeliveryPoints";
+import { Dispatches } from "./Dispatches";
 import { FreightRates } from "./FreightRates";
+import { Plan } from "./Plan";
 import { TmsLayout } from "./TmsLayout";
 import { Vehicles } from "./Vehicles";
 
@@ -11,7 +14,10 @@ export default function TmsRoutes() {
   return (
     <Routes>
       <Route element={<TmsLayout />}>
-        <Route index element={<Navigate to="vehicles" replace />} />
+        <Route index element={<Navigate to="dispatch-candidates" replace />} />
+        <Route path="dispatch-candidates" element={<Candidates />} />
+        <Route path="dispatch-plan" element={<Plan />} />
+        <Route path="dispatches" element={<Dispatches />} />
         <Route path="vehicles" element={<Vehicles />} />
         <Route path="carriers" element={<Carriers />} />
         <Route path="delivery-points" element={<DeliveryPoints />} />

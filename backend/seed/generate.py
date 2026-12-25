@@ -501,7 +501,14 @@ def _masters(writer: SeedWriter) -> None:
                             "track_stock": True,
                         }
                         if schema == "erp"
-                        else {}
+                        # 단위 중량은 MES만 갖는다. TMS 적재율의 유일한 원천이고(DSN-23 D1),
+                        # 완제품만 싣기 때문에 원자재·반제품은 비워 둔다 — '모름'이 살아 있어야
+                        # 읽는 쪽이 0과 구분한다.
+                        else {
+                            "unit_weight_kg": decimal(row["weight"])
+                            if row.get("weight")
+                            else None
+                        }
                     ),
                 }
                 for row in book["items"]

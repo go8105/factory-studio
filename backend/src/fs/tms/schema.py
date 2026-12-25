@@ -121,3 +121,20 @@ class RateUpdate(ApiModel):
     waiting_rate_per_hour: str | None = Field(
         None, alias="waitingRatePerHour", pattern=MONEY
     )
+
+
+class StopPlan(ApiModel):
+    shipment_order_no: str = Field(alias="shipmentOrderNo", min_length=1, max_length=40)
+    delivery_point_code: Code = Field(alias="deliveryPointCode")
+
+
+class DispatchPlan(ApiModel):
+    dispatch_on: date = Field(alias="dispatchOn")
+    vehicle_id: int = Field(alias="vehicleId")
+    driver_id: int = Field(alias="driverId")
+    # 방문이 없는 배차는 빈 차를 보내는 것이다.
+    stops: list[StopPlan] = Field(min_length=1, max_length=30)
+
+
+class DispatchCancel(ApiModel):
+    reason: str = Field(min_length=1, max_length=300)

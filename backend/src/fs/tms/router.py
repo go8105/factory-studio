@@ -1,12 +1,13 @@
-"""TMS API (DSN-23). 1c 범위: 기준정보 여섯(R-10~R-13).
+"""TMS API (DSN-23). 1c 기준정보 여섯(R-10~R-13) + 1d 배차(R-02~R-04).
 
-여섯 표 모두 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
-배차·배송·운임 계산은 1d 뒤에 붙는다.
+기준정보 여섯은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
+배차는 `fs.tms.dispatch`가 규칙을 갖는다. 배송 실행·운임은 1e 뒤에 붙는다.
 """
 
 # 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
 # `_master_routes`가 주석을 글자로 미루면 FastAPI가 그 이름을 모듈에서 찾다 터진다(POP과 같다).
 
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -16,10 +17,12 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.tms import masters
+from fs.tms import dispatch, masters
 from fs.tms.schema import (
     CarrierCreate,
     CarrierUpdate,
+    DispatchCancel,
+    DispatchPlan,
     DriverCreate,
     DriverUpdate,
     PointCreate,
@@ -172,3 +175,69 @@ _master_routes(
     RateUpdate,
     zone_filter=True,
 )
+
+
+# ── 배차 (R-02~R-04) ─────────────────────────────────────────────────────────
+
+
+@router.get("/dispatch-candidates")
+def list_candidates(context: Auth):
+    """R-02 배차 대상. ERP가 꺼져 있으면 `sourceOff`가 'erp'다 — 빈 목록과 구분된다."""
+    return {"data": dispatch.candidates(context)}
+
+
+@router.get("/dispatches")
+def list_dispatches(context: Auth, on: date | None = None, status: str | None = None):
+    return {"data": dispatch.dispatches(context, on, status)}
+
+
+@router.get("/dispatches/{no}")
+def get_dispatch(no: str, context: Auth):
+    return {"data": dispatch.detail(context, no)}
+
+
+@router.post("/dispatches", status_code=201)
+def post_dispatch(
+    payload: DispatchPlan,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump()
+    return {"data": dispatch.plan(context, values, key)}
+
+
+@router.post("/dispatches/{no}/stops/{seq}/load")
+def post_stop_loaded(
+    no: str,
+    seq: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": dispatch.load_stop(context, no, seq, key)}
+
+
+@router.post("/dispatches/{no}/depart")
+def post_depart(
+    no: str,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": dispatch.depart(context, no, key)}
+
+
+@router.post("/dispatches/{no}/cancel")
+def post_cancel(
+    no: str,
+    payload: DispatchCancel,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": dispatch.cancel(context, no, payload.reason, key)}
