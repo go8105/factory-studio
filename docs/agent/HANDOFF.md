@@ -1,3 +1,18 @@
+## 2026-12-25 TMS-1c — 기준정보 여섯·TMS 개통 (다음: TMS-1d 배차 R-02~R-04)
+
+- **브랜치**: `tms-1c` (main `22d7b6ce` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 없음.**
+- **끝난 것**: `fs/tms/masters.py`·`schema.py`·`router.py` 신설(표 6) · `frontend/src/tms/` 신설(화면 4) · 메뉴 카탈로그·참고 문서 트리·앱 라우트·아이콘 · 도움말 4편 · 공통 화면 엔진에 `date` 입력과 `extra`의 칸별 오류. 메뉴 205 → **209**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1d 배차** — R-02 배차 대상 · R-03 배차 계획(적재율) · R-04 배차 상세·상차. 1b에서 만든 교차 조회를 **처음 소비하는 단계**다: ERP `shipment_orders()`(확정만 거르는 것은 TMS가 한다) · WMS `picked_shipments()`(피킹 완료 **배지**) · MES `items()`의 `unitWeightKg`(적재 중량).
+- **주의**:
+  - **`unitWeightKg`가 시드에 전부 NULL이다.** 1d 적재율은 값이 없으면 0이 아니라 **'계산 불가'**로 보여야 한다. 시드 값은 1g에 채운다.
+  - **적재율은 중량만**(D1). `tms.vehicle.max_volume_m3`는 입력만 받고 쓰지 않는다 — 화면·도움말에 그렇게 적혀 있다.
+  - **`dispatch_stop`의 CHECK가 빡빡하다**: DELIVERY면 출하지시 번호만·PICKUP이면 발주/입고 예정 중 하나, DELIVERED·PARTIAL이면 인수자 필수, FAILED면 사유 필수, 셋 다 `finished_at` 필수. 부분 유니크 인덱스로 **한 출하지시는 살아 있는 방문 1건**(FAILED·CANCELLED 제외).
+  - **공통 `select`는 글자만 돌려준다.** 다른 기준정보를 고르는 칸은 값이 id(숫자)라 `extra`에 직접 그렸다(`RefSelect`, `frontend/src/tms/common.tsx`). 1d의 차량·기사·배송지 고르기도 같은 것을 쓴다.
+  - **비운 선택 입력은 `""`로 온다.** `fs/tms/router.py`의 `_values`가 nullable 칸의 `""`를 None으로 바꾼다 — 새 표를 더할 때 nullable 집합을 빠뜨리지 말 것.
+  - **솔루션을 개통할 때 손댈 곳은 여섯이다**: `fs/main.py` · `menu_catalog.json` · `frontend/src/app/App.tsx`(lazy·경로·정규식) · `shared/menuCatalog.ts`(screens·DISPLAY) · `shared/MenuIcon.tsx` · **`portal/docs.ts`**(빠뜨려 고아 문서 4건이 났다).
+  - **로컬 병렬 CI 3단계는 불안정하다.** 이번에도 `test_ac63_…`이 한 번 깨졌다가 직렬·재실행에서 통과했다. **재실행 전에 남은 워커 DB(`<이름>_gw0~3_test`)를 반드시 지운다** — 3단계가 실패하면 정리 단계가 돌지 않는다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 기준정보만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_masters.py`(테스트 DB는 미리 `alembic upgrade head`), 화면은 `npm --prefix frontend test -- --maxWorkers=1 src/tms/tms.test.tsx`. 브라우저는 `.claude/launch.json`의 backend·frontend를 띄우고 게스트로 `/tms/vehicles`.
+
 ## 2026-12-25 TMS-1b — 교차 조회 계약 (다음: TMS-1c 기준정보 R-10~R-13)
 
 - **브랜치**: `tms-1b` (main `ef2752fe` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 없음·화면 없음.**
