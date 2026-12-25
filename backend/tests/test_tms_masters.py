@@ -130,7 +130,28 @@ def test_d_driver_without_a_carrier_is_ours(tms):
     assert unknown.status_code == 400 and "carrierId" in _fields(unknown)
 
 
-def test_e_delivery_point_needs_a_zone(tms):
+def test_e_blank_optional_box_is_none(tms):
+    """선택 입력을 비우면 화면이 빈 글자를 보낸다. 빈 칸은 빈 글자가 아니라 '없음'이다."""
+    client, created = tms
+    made = _post(
+        client,
+        created,
+        "/carriers",
+        {**CARRIER, "phone": "", "erpPartnerCode": ""},
+    )
+    assert made.status_code == 201, made.text
+    assert made.json()["data"]["phone"] is None
+    assert made.json()["data"]["erpPartnerCode"] is None
+    cleared = client.patch(
+        f"{BASE}/carriers/{made.json()['data']['id']}",
+        json={"erpPartnerCode": ""},
+        headers=_headers(created),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["data"]["erpPartnerCode"] is None
+
+
+def test_f_delivery_point_needs_a_zone(tms):
     """배송지는 권역이 있어야 하고, 쓰이는 권역은 지울 수 없다."""
     client, created = tms
     zone = _made(client, created, "/zones", ZONE)
@@ -145,7 +166,7 @@ def test_e_delivery_point_needs_a_zone(tms):
     assert blocked.status_code == 409
 
 
-def test_f_freight_rate_is_a_history(tms):
+def test_g_freight_rate_is_a_history(tms):
     """같은 권역·톤수·적용일은 한 줄뿐이고, 그 셋은 등록 뒤 바꾸지 않는다."""
     client, created = tms
     zone = _made(client, created, "/zones", ZONE)
@@ -180,7 +201,7 @@ def test_f_freight_rate_is_a_history(tms):
     assert [r["validFrom"] for r in listed["data"]] == ["2027-01-01", "2026-12-01"]
 
 
-def test_g_active_filter_and_module_off(tms):
+def test_h_active_filter_and_module_off(tms):
     """'사용 중만' 조건이 걸리고, TMS를 끄면 조회부터 막힌다."""
     client, created = tms
     _made(client, created, "/carriers", CARRIER)

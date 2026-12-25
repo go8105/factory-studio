@@ -43,6 +43,10 @@ def _values(
 ) -> dict[str, Any]:
     """수정은 보낸 칸만, 등록(full)은 적지 않은 칸의 기본값까지 보낸다."""
     values = payload.model_dump(exclude_unset=not full)
+    # 선택 입력을 비우면 화면이 빈 글자를 보낸다. 빈 칸은 빈 글자가 아니라 '없음'이다.
+    for name in nullable:
+        if values.get(name) == "":
+            values[name] = None
     if any(v is None for k, v in values.items() if k not in nullable):
         raise ApiError(400, "VALIDATION_FAILED", "필수 항목은 null로 비울 수 없습니다.")
     return values

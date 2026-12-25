@@ -26,19 +26,15 @@ class CarrierCreate(ApiModel):
     code: Code
     name: str = Field(min_length=1, max_length=200)
     # ERP 거래처 코드 스냅샷. 이어 두면 정산이 ERP 매입으로 간다(Q5).
-    erp_partner_code: str | None = Field(
-        None, alias="erpPartnerCode", min_length=1, max_length=40
-    )
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    erp_partner_code: str | None = Field(None, alias="erpPartnerCode", max_length=40)
+    phone: str | None = Field(None, max_length=30)
     is_active: bool = Field(True, alias="isActive")
 
 
 class CarrierUpdate(ApiModel):
     name: str | None = Field(None, min_length=1, max_length=200)
-    erp_partner_code: str | None = Field(
-        None, alias="erpPartnerCode", min_length=1, max_length=40
-    )
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    erp_partner_code: str | None = Field(None, alias="erpPartnerCode", max_length=40)
+    phone: str | None = Field(None, max_length=30)
     is_active: bool | None = Field(None, alias="isActive")
 
 
@@ -65,7 +61,7 @@ class VehicleUpdate(ApiModel):
 class DriverCreate(ApiModel):
     code: Code
     name: str = Field(min_length=1, max_length=60)
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    phone: str | None = Field(None, max_length=30)
     # 비우면 자사 기사다.
     carrier_id: int | None = Field(None, alias="carrierId")
     is_active: bool = Field(True, alias="isActive")
@@ -73,7 +69,7 @@ class DriverCreate(ApiModel):
 
 class DriverUpdate(ApiModel):
     name: str | None = Field(None, min_length=1, max_length=60)
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    phone: str | None = Field(None, max_length=30)
     carrier_id: int | None = Field(None, alias="carrierId")
     is_active: bool | None = Field(None, alias="isActive")
 
@@ -95,9 +91,7 @@ class PointCreate(ApiModel):
     name: str = Field(min_length=1, max_length=200)
     address: str = Field(min_length=1, max_length=300)
     zone_id: int = Field(alias="zoneId")
-    unload_note: str | None = Field(
-        None, alias="unloadNote", min_length=1, max_length=300
-    )
+    unload_note: str | None = Field(None, alias="unloadNote", max_length=300)
     is_active: bool = Field(True, alias="isActive")
 
 
@@ -108,9 +102,7 @@ class PointUpdate(ApiModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     address: str | None = Field(None, min_length=1, max_length=300)
     zone_id: int | None = Field(None, alias="zoneId")
-    unload_note: str | None = Field(
-        None, alias="unloadNote", min_length=1, max_length=300
-    )
+    unload_note: str | None = Field(None, alias="unloadNote", max_length=300)
     is_active: bool | None = Field(None, alias="isActive")
 
 
