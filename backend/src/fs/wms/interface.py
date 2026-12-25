@@ -612,3 +612,102 @@ def pop_tasks(
         }
         for r in rows
     ]
+
+
+# 피킹을 마친 출하지시. 예약에 ERP 출하지시 참고가 없으면 TMS가 쓸 수 없어 뺀다.
+_PICKED_SHIPMENTS = """
+SELECT r.shipment_order_ref, p.pick_no, p.picked_at
+FROM wms.pick_order p
+JOIN wms.stock_reservation r ON r.workspace_id=p.workspace_id
+ AND r.generation_id=p.generation_id AND r.id=p.reservation_id
+WHERE p.workspace_id=:w AND p.generation_id=:g AND p.status='PICKED'
+  AND r.shipment_order_ref IS NOT NULL
+ORDER BY p.picked_at, p.pick_no
+"""
+
+
+def picked_shipments(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """피킹을 마친 출하지시 `[{shipmentOrderNo, pickNo, pickedAt}]`. WMS 꺼짐이면 None.
+
+    TMS가 배차 대상에 '피킹 완료' 배지를 붙일 때 읽는다(DSN-23 Q1·D2). **수량은 주지 않는다** —
+    배차 대상과 적재 중량은 ERP 출하지시 줄에서 온다. 여기 없는 출하지시는 아직 피킹 전이고,
+    TMS는 경고만 하고 배차를 막지 않는다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(_PICKED_SHIPMENTS),
+        {"w": scoped.workspace_id, "g": scoped.generation_id},
+    ).mappings()
+    return [
+        {
+            "shipmentOrderNo": r["shipment_order_ref"],
+            "pickNo": r["pick_no"],
+            "pickedAt": None if r["picked_at"] is None else r["picked_at"].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+_INBOUND_NOTICES = """
+SELECT n.notice_no, n.notice_kind, n.status, n.expected_on, n.partner_ref,
+       n.vehicle_no, n.arrived_at,
+       l.line_no, i.item_code, i.name item_name, l.expected_qty, i.base_unit
+FROM wms.inbound_notice n
+JOIN wms.inbound_notice_line l ON l.workspace_id=n.workspace_id
+ AND l.generation_id=n.generation_id AND l.notice_id=n.id
+JOIN wms.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+WHERE n.workspace_id=:w AND n.generation_id=:g
+"""
+
+
+def inbound_notices(
+    connection: Connection, scoped: AuthContext, open_only: bool = True
+) -> list[dict[str, Any]] | None:
+    """입고 예정 `[{noticeNo, noticeKind, status, expectedOn, partnerRef, vehicleNo, arrivedAt, lines:[...]}]`.
+
+    WMS가 꺼져 있으면 None. TMS가 조달 운행의 방문지를 고를 때 읽는다(DSN-23 Q6).
+    `open_only`면 아직 도착하지 않은 것(PLANNED)만 — 도착·검수는 운송이 끝난 것이다.
+    **차량·도착은 WMS가 그대로 쥔다**(TMS는 자기 쪽 도착을 `inbound_arrivals`로 내줄 뿐이다).
+    """
+    if not enabled(connection, scoped):
+        return None
+    where = " AND n.status='PLANNED'" if open_only else " AND n.status<>'CANCELLED'"
+    rows = connection.execute(
+        text(
+            _INBOUND_NOTICES + where + " ORDER BY n.expected_on, n.notice_no, l.line_no"
+        ),
+        {"w": scoped.workspace_id, "g": scoped.generation_id},
+    ).mappings()
+    notices: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        notice = notices.setdefault(
+            r["notice_no"],
+            {
+                "noticeNo": r["notice_no"],
+                "noticeKind": r["notice_kind"],
+                "status": r["status"],
+                "expectedOn": None
+                if r["expected_on"] is None
+                else r["expected_on"].isoformat(),
+                "partnerRef": r["partner_ref"],
+                "vehicleNo": r["vehicle_no"],
+                "arrivedAt": None
+                if r["arrived_at"] is None
+                else r["arrived_at"].isoformat(),
+                "lines": [],
+            },
+        )
+        notice["lines"].append(
+            {
+                "lineNo": r["line_no"],
+                "itemCode": r["item_code"],
+                "itemName": r["item_name"],
+                "expectedQty": f"{Decimal(str(r['expected_qty'])):.3f}",
+                "unit": r["base_unit"],
+            }
+        )
+    return list(notices.values())
