@@ -1,3 +1,38 @@
+# 2026-12-25 TMS-1a — 운송관리 DB (DB만, 화면 없음)
+
+Claude Code. 브랜치 `tms-1a`(main `6e5dc836` 기준). W3의 **마지막 솔루션**. DSN-23 설계를 그대로 옮겼다. 전체 **305 → 315표**(tms 10), 칼럼 3,641, FK 775 → **796**. schema **v0.37.1 → v0.38.0**.
+
+## 한 것
+- `tools/apply_tms1.py` — 목표 설계의 tms 10표를 제품 설계로 옮긴다. 본보기는 `apply_pop1.py`. 기존 표를 고치지 않아 제자리 교체·nullable 동기화가 없다. 멱등.
+- 마이그레이션 **`tms1`**(89문, `tools/build_migration.py` 생성, down `pop2`).
+- 모듈 키 `tms` — `core.workspace_module`·`core.app_review`의 CHECK와 `fs/common/modules.py`.
+- `schema.json`·`DB설계서.xlsx`·ERD(`tms.mmd` 신설, 13 → 14편)와 목표 쪽 산출물을 같은 작업에서 갱신(AGENTS §4).
+
+## 표 10개
+`tms.carrier`(운송사) · `tms.vehicle`(차량) · `tms.driver`(기사) · `tms.zone`(배송 권역) · `tms.delivery_point`(배송지) · `tms.freight_rate`(운임표) · `tms.dispatch`(배차) · `tms.dispatch_stop`(배송지 방문) · `tms.dispatch_charge`(운행 비용) · `tms.settlement`(운송사 정산).
+
+**TMS는 업무 스키마 밖을 참조하지 않는다.** FK 21개는 전부 tms 안과 `core.data_generation`뿐이다(격리 R1~R6 오류 0). ERP 출하지시·발주·거래처와 WMS 입고 예정은 **번호·코드 스냅샷**이고, 상차·배송·정산 결과는 ERP·WMS가 TMS 조회로 읽는다(FS-013 §6).
+
+배차의 단위는 `tms.dispatch` — **차량 1대의 하루 운행 1건**이고, 출하(OUTBOUND)와 조달(INBOUND)을 `direction`으로 가른다. 방문(`dispatch_stop`)이 출하지시 번호·발주 번호·입고 예정 번호를 들고 있어 한 표로 두 방향을 모두 적는다.
+
+## POP-1a가 사 둔 것을 그대로 썼다
+모듈 키를 더하면 **되돌리기가 깨진다** — 시드가 `MODULE_KEYS`대로 `module_key='tms'` 행을 만들므로 옛 CHECK 복원이 걸린다. POP-1a에서 `build_migration.py`가 **되돌릴 때 그 키의 행을 먼저 지우게** 고쳐 뒀고, 이번에는 아무것도 하지 않아도 생성기가 그 처리를 넣어 줬다. **올리기는 행을 건드리지 않는다**(고정 커밋 지문 검사).
+
+새 회원 공간이 받는 모듈 목록도 POP-1a에서 `MODULE_KEYS`를 쓰게 고쳐 둬서 이번에는 손댈 곳이 없었다. 세 곳이던 목록이 한 곳이 된 값을 여기서 받았다.
+
+## 생성기가 걸린 자리 — 모듈 키가 늘어난다
+첫 CI가 **2단계에서 멈췄다.** 생성된 마이그레이션의 `MODULE_CHECKS` 한 줄에 모듈 키가 전부 들어가는데, 솔루션이 늘수록 길어져 ruff format 한도를 넘었다(POP까지는 겨우 들어갔다). 생성된 파일만 고치면 **다음 솔루션이 같은 자리에서 또 걸리므로** 생성기가 처음부터 줄을 나눠 적게 했다.
+
+## 검증
+- `npm run db:validate` 오류 0 · 격리 R1~R6 오류 0(315표·796 FK) · 도구 테스트 143건 통과.
+- 새 DB에 **upgrade head → DDL 대조 0**(sha `0437cbef`), **시드를 깔고 `tms1`만 되돌렸다 다시 올리기**(모듈 행 삭제 → CHECK 복원 → 표 10개 재생성) 확인.
+- CI 방식 왕복(데이터 비우고 `downgrade base` → `upgrade head`) DDL 대조 0.
+- 로컬 CI 1~5단계 **전 단계 통과**: pytest **3,060 통과·55 생략·0 실패**(30분) + perf 1, vitest **944**/112파일.
+- 로컬 개발 DB를 `tms1`로 올리고 템플릿을 다시 만들었다(모듈 행 13 → **14**).
+
+## 화면에 나타나는 변화는 없다
+런처에도 내 공간 토글에도 TMS가 없다(프런트 솔루션 목록에 아직 없다). 1a는 DB만이고, 보이는 것은 **1c 기준정보**부터다.
+
 # 2026-12-24 POP-1g — 시드·런처 타일·업무 흐름 (POP 솔루션 공개)
 
 Claude Code. 브랜치 `pop-1g`(main `870dd9f2` 기준). **마이그레이션 0건.** 시드 **+36행**(표 10개를 처음 채웠다). `SEED_VERSION` → `sv-20261224-pop1g`. 런처 솔루션 10 → **11**.
