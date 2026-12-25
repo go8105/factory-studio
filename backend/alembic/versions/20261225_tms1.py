@@ -196,8 +196,18 @@ DROPS = [
 ]
 # 모듈 키: (표, 제약 이름, 옛 식, 새 식)
 MODULE_CHECKS = [
-    ("core.workspace_module", "c22_check", "module_key IN ('core','mes','erp','fems','qms','wms','bems','spc', 'gw', 'cmms', 'hr', 'flow', 'pop')", "module_key IN ('core','mes','erp','fems','qms','wms','bems','spc', 'gw', 'cmms', 'hr', 'flow', 'pop', 'tms')"),
-    ("core.app_review", "c856_check", "module_key IN ('mes', 'erp', 'fems', 'qms', 'wms', 'bems', 'spc', 'gw', 'cmms', 'hr', 'flow', 'pop')", "module_key IN ('mes', 'erp', 'fems', 'qms', 'wms', 'bems', 'spc', 'gw', 'cmms', 'hr', 'flow', 'pop', 'tms')"),
+    (
+        "core.workspace_module",
+        "c22_check",
+        "module_key IN ('core','mes','erp','fems','qms','wms','bems','spc', 'gw', 'cmms', 'hr', 'flow', 'pop')",
+        "module_key IN ('core','mes','erp','fems','qms','wms','bems','spc', 'gw', 'cmms', 'hr', 'flow', 'pop', 'tms')",
+    ),
+    (
+        "core.app_review",
+        "c856_check",
+        "module_key IN ('mes', 'erp', 'fems', 'qms', 'wms', 'bems', 'spc', 'gw', 'cmms', 'hr', 'flow', 'pop')",
+        "module_key IN ('mes', 'erp', 'fems', 'qms', 'wms', 'bems', 'spc', 'gw', 'cmms', 'hr', 'flow', 'pop', 'tms')",
+    ),
 ]
 MODULE_KEY = "tms"
 

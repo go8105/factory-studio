@@ -225,8 +225,11 @@ def render(args, up: list[str], down: list[str], module: list, digest: str) -> s
     quoted = "".join(f'    "{s}",\n' for s in up).rstrip("\n")
     down_quoted = "".join(f'    "{s}",\n' for s in down).rstrip("\n")
     # 빈 목록은 ruff format이 한 줄로 줄인다. 처음부터 한 줄로 만든다.
+    # 모듈 키가 늘수록 한 줄이 길어져 ruff format 한도를 넘는다(TMS-1a에서 넘었다).
+    # 처음부터 줄을 나눠 적어 생성 결과가 늘 형식 검사를 지나게 한다.
     module_rows = "".join(
-        f'    ("{t}", "{n}", "{o}", "{w}"),\n' for t, n, o, w in module
+        f'    (\n        "{t}",\n        "{n}",\n        "{o}",\n        "{w}",\n    ),\n'
+        for t, n, o, w in module
     ).rstrip("\n")
     module_block = f"[\n{module_rows}\n]" if module else "[]"
     # CHECK를 바꾼 것이 없으면 지울 행도 없다(이미 목록에 있던 키).
