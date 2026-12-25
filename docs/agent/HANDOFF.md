@@ -1,3 +1,18 @@
+## 2026-12-25 TMS-1b — 교차 조회 계약 (다음: TMS-1c 기준정보 R-10~R-13)
+
+- **브랜치**: `tms-1b` (main `ef2752fe` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 없음·화면 없음.**
+- **끝난 것**: `fs/tms/interface.py` 신설(제공 5종) · WMS `picked_shipments()`·`inbound_notices(open_only=True)` 신설 · MES `items()`에 `unitWeightKg` · `conftest.PROVIDERS["tms"]` · 계약 검사 9건. 로컬 CI 전 단계 통과(pytest 3,069). 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1c 기준정보** — R-10 차량·기사 · R-11 운송사 · R-12 배송지·권역 · R-13 운임표. **공통 master 엔진(`fs/common/master.py`)에 선언만** 하면 되는 범위다(DSN-23 §7-3). 여기서 TMS의 라우터·메뉴 카탈로그·프런트 폴더가 처음 생긴다 — CMMS-1c가 본보기다(솔루션 개통).
+- **주의**:
+  - **설계서 §6의 ERP `open_shipment_orders()`는 없는 이름이다.** 1b에서 §6-1에 적어 뒀다. 1d는 `erp.interface.shipment_orders()`(상태 포함 전부)를 읽고 **거르는 것은 TMS가 한다**.
+  - **`picked_shipments()`는 수량을 주지 않는다.** 적재 중량은 ERP 출하지시 줄 × MES `unitWeightKg`다. 두 원천에서 수량을 받으면 어느 쪽이 맞는지 화면이 판단해야 한다.
+  - **`unitWeightKg`가 없으면 None이다**(`'0'`이 아니다). 1d 적재율은 **'계산 불가'**로 보여야 하고, 시드 값은 1g에서 채운다 — 그때까지 모든 품목이 None이다.
+  - **조달 도착 = `tms.dispatch.completed_at`**(운행 완료), 방문의 `finished_at`이 아니다. 방문(상차)은 공급처에서 일어난다.
+  - **정시율은 끝난 방문이 없으면 None**이다. 0%로 적으면 "다 늦었다"가 된다.
+  - **`dispatch_stop`의 CHECK가 빡빡하다** — DELIVERY면 출하지시 번호만·PICKUP이면 발주/입고 예정 중 하나, DELIVERED·PARTIAL이면 인수자 필수, FAILED면 사유 필수, 셋 다 `finished_at` 필수. 부분 유니크 인덱스로 **한 출하지시는 살아 있는 방문 1건**뿐이다(FAILED·CANCELLED 제외).
+  - 1a의 주의는 그대로다: 올리기는 모듈 행을 넣지 않고, 기존 공간의 `tms` 모듈 행은 **1g 템플릿 재생성**으로 들어온다. `SeedWriter.metadata.reflect`에 `tms`를 더하는 것도 1g다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 계약만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_interfaces.py`(테스트 DB는 미리 `alembic upgrade head`).
+
 ## 2026-12-25 TMS-1a — 운송관리 DB (다음: TMS-1b 교차 조회 계약)
 
 - **브랜치**: `tms-1a` (main `6e5dc836` 기준). **담당**: Claude Code. **마이그레이션 `tms1`·시드 없음.**
