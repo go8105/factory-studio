@@ -171,10 +171,10 @@ beforeEach(() => {
   });
 });
 
-it("212개 실제 메뉴는 고유한 경로와 등록 키를 갖는다", () => {
-  expect(menuCatalog).toHaveLength(212);
-  expect(new Set(menuCatalog.map((m) => m.key)).size).toBe(212);
-  expect(new Set(menuCatalog.map((m) => m.to)).size).toBe(212);
+it("214개 실제 메뉴는 고유한 경로와 등록 키를 갖는다", () => {
+  expect(menuCatalog).toHaveLength(214);
+  expect(new Set(menuCatalog.map((m) => m.key)).size).toBe(214);
+  expect(new Set(menuCatalog.map((m) => m.to)).size).toBe(214);
   expect(
     defaultMenuIds.every((key) => menuCatalog.some((m) => m.key === key)),
   ).toBe(true);

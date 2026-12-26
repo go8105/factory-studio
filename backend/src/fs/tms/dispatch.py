@@ -38,6 +38,8 @@ from fs.wms import interface as wms
 
 # 살아 있는 방문 — 실패·취소는 그 출하지시를 다시 배차할 수 있게 비켜 준다.
 ALIVE = "s.status NOT IN ('FAILED', 'CANCELLED')"
+# 이 운행이 실제로 다닌 방문. 실패도 간 것이고 실은 것이다 — 취소한 방문만 빠진다.
+RAN = "s.status <> 'CANCELLED'"
 
 _DISPATCH_SQL = f"""
 SELECT d.id, d.dispatch_no, d.dispatch_on, d.direction, d.status,
@@ -46,13 +48,13 @@ SELECT d.id, d.dispatch_no, d.dispatch_on, d.direction, d.status,
        r.name driver_name, r.code driver_code,
        (SELECT count(*) FROM tms.dispatch_stop s
          WHERE s.workspace_id=d.workspace_id AND s.generation_id=d.generation_id
-           AND s.dispatch_id=d.id AND {ALIVE}) stop_count,
+           AND s.dispatch_id=d.id AND {RAN}) stop_count,
        (SELECT count(*) FROM tms.dispatch_stop s
          WHERE s.workspace_id=d.workspace_id AND s.generation_id=d.generation_id
            AND s.dispatch_id=d.id AND s.status='PENDING') pending_count,
        (SELECT COALESCE(sum(s.weight_kg), 0) FROM tms.dispatch_stop s
          WHERE s.workspace_id=d.workspace_id AND s.generation_id=d.generation_id
-           AND s.dispatch_id=d.id AND {ALIVE}) weight_kg
+           AND s.dispatch_id=d.id AND {RAN}) weight_kg
 FROM tms.dispatch d
 JOIN tms.vehicle v ON v.workspace_id=d.workspace_id
  AND v.generation_id=d.generation_id AND v.id=d.vehicle_id

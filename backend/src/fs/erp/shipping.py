@@ -20,6 +20,7 @@ from fs.common.scope import read_scope
 from fs.erp import revenue
 from fs.erp.sales import _S, MODULE, _action, _exists, _locked, _rows, _s
 from fs.erp.service import _read, invalid, not_found
+from fs.tms import interface as tms
 
 SHIP_ORDER_SQL = """
 SELECT so.id, so.ship_order_no, so.sales_order_id, so.ordered_on, so.status,
@@ -98,6 +99,21 @@ def list_ship_orders(context) -> list[dict[str, Any]]:
 def list_shipments(context) -> list[dict[str, Any]]:
     with _read() as connection:
         return _shipments(connection, read_scope(connection, context, MODULE))
+
+
+def transport_loads(context) -> dict[str, Any]:
+    """E-05 출하 확정 대기 — TMS가 차에 실었다고 말한 출하지시 (DSN-23 Q1).
+
+    **TMS는 ERP를 바꾸지 않는다.** 여기서 읽는 것은 '실렸다'는 사실뿐이고, 출하 확정은
+    사람이 E-05·E-06에서 한다. TMS가 꺼져 있으면 `sourceOff`가 'tms'다 — 아직 실은 것이
+    없는 것과 구분된다.
+    """
+    with _read() as connection:
+        scoped = read_scope(connection, context, MODULE)
+        rows = tms.loaded_shipments(connection, scoped)
+        if rows is None:
+            return {"sourceOff": "tms", "rows": []}
+        return {"sourceOff": None, "rows": rows}
 
 
 def _lock_order(connection, scoped, order_id: int):

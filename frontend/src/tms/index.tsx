@@ -5,6 +5,7 @@ import { Candidates } from "./Candidates";
 import { Carriers } from "./Carriers";
 import { DeliveryPoints } from "./DeliveryPoints";
 import { Dispatches } from "./Dispatches";
+import { DeliveryResult, MyDeliveries } from "./Driver";
 import { FreightRates } from "./FreightRates";
 import { Plan } from "./Plan";
 import { TmsLayout } from "./TmsLayout";
@@ -18,6 +19,8 @@ export default function TmsRoutes() {
         <Route path="dispatch-candidates" element={<Candidates />} />
         <Route path="dispatch-plan" element={<Plan />} />
         <Route path="dispatches" element={<Dispatches />} />
+        <Route path="my-deliveries" element={<MyDeliveries />} />
+        <Route path="delivery-result" element={<DeliveryResult />} />
         <Route path="vehicles" element={<Vehicles />} />
         <Route path="carriers" element={<Carriers />} />
         <Route path="delivery-points" element={<DeliveryPoints />} />

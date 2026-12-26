@@ -1,3 +1,19 @@
+## 2026-12-26 TMS-1e — 배송 실행·ERP 출하 확정 대기 (다음: TMS-1f 조달·운임·정산 + WMS 고리)
+
+- **브랜치**: `tms-1e` (main `5a398b31` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 변경 없음.**
+- **끝난 것**: `fs/tms/delivery.py` 신설(내 배송·도착·인수/부분/실패·운행 완료) · 화면 R-06·R-07(POP K 엔진 재사용) · 도움말 2편 + ERP E-05 도움말 보강 · **ERP `GET /api/v1/erp/transport-loads`와 E-05의 '운송' 칸·'출하 확정 대기만' 거르개**. 메뉴 212 → **214**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1f 조달·운임·정산 + WMS 고리** — R-05 조달 운송(INBOUND 배차, 방문은 ERP 발주·WMS 입고 예정) · R-08 운행 비용 · R-09 운송사 정산(확정 1건 → ERP 직접 매입) · **WMS 입고 예정의 차량·도착을 `tms.interface.inbound_arrivals()`로 채운다**(Q6). 운임 행은 **운행 완료 때** 운임표(권역 = 마지막 배송지, 톤수 = 차량, 적용일 최신)로 BASE + 경유지 수 × EXTRA_STOP를 만든다 — `delivery.finish()`의 자동 완료 지점이 그 자리다.
+- **주의**:
+  - **실패는 '없던 일'이 아니다.** `loaded_shipments()`는 FAILED를 빼지만(ERP 확정 대상이 아니다), 배차 행의 방문 수·적재 중량은 `RAN`(취소 아님) 기준으로 **센다**. 두 질문을 섞지 말 것 — `ALIVE`는 "그 출하지시를 다시 배차할 수 있나", `RAN`은 "이 차가 뭘 싣고 다녔나"다.
+  - **운행 완료는 저절로 된다.** 갈 곳(PENDING·LOADED·ARRIVED)이 하나도 없으면 `finish()`가 그 자리에서 COMPLETED로 넘긴다. 1f의 운임 생성은 여기에 붙인다.
+  - **기사 화면에는 비밀번호가 없다.** 코드를 아는 사람은 남의 배송도 본다 — 체험 범위라 그대로 둔다.
+  - **K 엔진은 POP 폴더에 있다**(`frontend/src/pop/terminal.tsx`, CSS 이름도 `pop-`). TMS가 import해서 쓴다. 공용으로 옮기지 않았다.
+  - **단말 화면에서 입력 오류는 칸 밑에 적는다.** `ErrorNotice`를 그대로 쓰면 JSON이 그대로 보인다(`fieldErrors` + `pop-reject`).
+  - **DataTable의 열 key는 유일해야 한다.** ERP E-05에 '운송' 칸을 더하며 `orderNo`를 다시 써서 React가 경고했다.
+  - **ERP 납품 확인(`deliveries()`)은 아직 안 붙였다.** 설계서 §7-3이 1e에 준 것은 상차 고리까지다 — 붙일 자리는 E-06 출하.
+  - 로컬 병렬 CI 3단계는 여전히 불안정하다. 재실행 전에 `<이름>_gw0~3_test` 워커 DB를 지운다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 배송만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_delivery.py`, 화면은 `npm --prefix frontend test -- --maxWorkers=1 src/tms/`. 브라우저는 backend·frontend를 띄우고 게스트로 **ERP·MES·WMS 화면을 한 번씩 연 뒤**(지연 시드 복사) 기준정보·배차를 만들고 `/tms/my-deliveries`.
+
 ## 2026-12-25 TMS-1d — 배차 대상·계획·상차 (다음: TMS-1e 배송 실행 + ERP 고리)
 
 - **브랜치**: `tms-1d` (main `034c2544` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 값 변경 있음.**

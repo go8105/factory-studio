@@ -138,3 +138,14 @@ class DispatchPlan(ApiModel):
 
 class DispatchCancel(ApiModel):
     reason: str = Field(min_length=1, max_length=300)
+
+
+class StopFinish(ApiModel):
+    """방문 끝내기 (R-07). 인수자·사유의 짝은 `delivery._checked`가 맞춰 본다."""
+
+    result: Literal["DELIVERED", "PARTIAL", "FAILED"]
+    receiver_name: str | None = Field(None, alias="receiverName", max_length=60)
+    fail_reason: Literal["ABSENT", "REFUSED", "DAMAGED", "OTHER"] | None = Field(
+        None, alias="failReason"
+    )
+    note: str | None = Field(None, max_length=300)

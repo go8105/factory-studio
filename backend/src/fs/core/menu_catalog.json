@@ -1213,6 +1213,18 @@
           "group": "배차"
         },
         {
+          "path": "my-deliveries",
+          "id": "R-06",
+          "label": "기사: 내 배송",
+          "group": "배송"
+        },
+        {
+          "path": "delivery-result",
+          "id": "R-07",
+          "label": "기사: 도착·인수·실패",
+          "group": "배송"
+        },
+        {
           "path": "vehicles",
           "id": "R-10",
           "label": "차량·기사",
