@@ -187,6 +187,9 @@ def test_e_last_stop_completes_the_run(run):
     taken = {r["shipmentOrderNo"]: r["dispatchNo"] for r in rows}
     assert taken["SH-O-0007"] is None
     assert taken["SH-O-0005"] == no
+    # 실패분은 ERP 출하 확정 대기에서도 빠진다 — 실렸다가 그대로 돌아왔다.
+    loads = client.get(f"{ERP}/transport-loads").json()["data"]["rows"]
+    assert [r["shipmentOrderNo"] for r in loads] == ["SH-O-0005"]
 
 
 def test_f_erp_reads_loaded_shipments_but_tms_changes_nothing(run):

@@ -50,6 +50,9 @@ def loaded_shipments(
 
     ERP가 '출하 확정 대기'로 보여 주는 목록이다(Q1). **확정은 사람이 ERP에서 한다** —
     TMS는 차에 실렸다는 사실만 말한다.
+
+    **실패한 방문은 빠진다.** 물건이 차에 실렸다가 그대로 돌아왔으므로 확정할 출하가 아니다.
+    무슨 일이 있었는지는 `deliveries()`가 말한다.
     """
     if not enabled(connection, scoped):
         return None
@@ -57,6 +60,7 @@ def loaded_shipments(
         text(
             "SELECT s.shipment_order_no, d.dispatch_no, v.vehicle_no, s.loaded_at"
             + _STOP
+            + " AND s.status <> 'FAILED'"
             + " AND s.shipment_order_no IS NOT NULL AND s.loaded_at IS NOT NULL"
             + _SINCE.format(column="s.loaded_at")
             + " ORDER BY s.loaded_at, s.shipment_order_no"

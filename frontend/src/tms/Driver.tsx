@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { ErrorNotice, Loading, PageTitle } from "../shared/components";
 import { ScanField, Station as Shell } from "../pop/terminal";
 import { useApiLists, useApiSend } from "../shared/hooks";
-import { moduleOff, useGet } from "./hooks";
+import { fieldErrors, moduleOff, useGet } from "./hooks";
 import {
   DISPATCH_LABEL,
   MODULE_OFF,
@@ -187,6 +187,8 @@ function FinishCard({
   const [note, setNote] = useState("");
   const send = useApiSend(TMS, onDone);
   const failed = result === "FAILED";
+  // 칸 하나를 가리키는 오류는 그 칸 밑에 적는다. 단말 화면에서 JSON을 읽게 하지 않는다.
+  const errors = fieldErrors(send.error);
 
   return (
     <div className="pop-card">
@@ -222,24 +224,35 @@ function FinishCard({
           ))}
         </div>
       ) : (
-        <label className="pop-field">
-          받은 사람
-          <input
-            value={receiver}
-            onChange={(e) => setReceiver(e.target.value)}
-            autoComplete="off"
-          />
-        </label>
+        <>
+          <label className="pop-field">
+            받은 사람
+            <input
+              value={receiver}
+              aria-invalid={!!errors.receiverName}
+              onChange={(e) => setReceiver(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          {errors.receiverName && (
+            <p className="pop-reject">{errors.receiverName}</p>
+          )}
+        </>
       )}
+      {errors.failReason && <p className="pop-reject">{errors.failReason}</p>}
       <label className="pop-field">
         {result === "PARTIAL" ? "덜 간 것" : "메모"}
         <input
           value={note}
+          aria-invalid={!!errors.note}
           onChange={(e) => setNote(e.target.value)}
           autoComplete="off"
         />
       </label>
-      {!!send.error && <ErrorNotice error={send.error} />}
+      {errors.note && <p className="pop-reject">{errors.note}</p>}
+      {!!send.error && !Object.keys(errors).length && (
+        <ErrorNotice error={send.error} />
+      )}
       <button
         type="button"
         className="pop-big"

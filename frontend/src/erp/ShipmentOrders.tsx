@@ -220,7 +220,7 @@ export function ShipmentOrders() {
       render: (r) => r.shipmentNo ?? r.cancelReason ?? "-",
     },
     {
-      key: "orderNo",
+      key: "shipmentId",
       label: "운송",
       render: (r) => {
         const load = loaded.get(r.shipOrderNo);
