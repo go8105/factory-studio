@@ -175,3 +175,43 @@ it("출하 명세는 인식된 매출 금액을 보여 준다", async () => {
   ).toBeVisible();
   expect(screen.getByText("PL-1")).toBeVisible();
 });
+
+// DSN-23 Q1 — TMS가 차에 실었다는 사실만 읽는다. 확정은 사람이 여기서 한다.
+const loads = (rows: unknown[], sourceOff: string | null = null) => ({
+  status: 200,
+  body: { data: { sourceOff, rows } },
+});
+
+it("출하 확정 대기만 켜면 차에 실린 미출하 지시만 남는다", async () => {
+  mount("/erp/shipment-orders", {
+    [`GET ${E}/shipment-orders`]: list([
+      shipOrder(),
+      { ...shipOrder(), id: 10, shipOrderNo: "SH-O-0010" },
+    ]),
+    [`GET ${E}/sales-orders`]: list([order]),
+    [`GET ${E}/transport-loads`]: loads([
+      {
+        shipmentOrderNo: "SH-O-0009",
+        dispatchNo: "DP-20261226-001",
+        vehicleNo: "합성80가1234",
+        loadedAt: "2026-12-26T01:00:00+00:00",
+      },
+    ]),
+  });
+  expect(
+    await screen.findByText("합성80가1234 · DP-20261226-001 상차 완료"),
+  ).toBeVisible();
+  expect(screen.getByText("SH-O-0010")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("출하 확정 대기만"));
+  await waitFor(() => expect(screen.queryByText("SH-O-0010")).toBeNull());
+  expect(screen.getByText("SH-O-0009")).toBeVisible();
+});
+
+it("TMS를 쓰지 않으면 운송 칸은 '-'가 아니라 '모름'이다", async () => {
+  mount("/erp/shipment-orders", {
+    [`GET ${E}/shipment-orders`]: list([shipOrder()]),
+    [`GET ${E}/sales-orders`]: list([order]),
+    [`GET ${E}/transport-loads`]: loads([], "tms"),
+  });
+  expect(await screen.findByText("모름")).toBeVisible();
+});

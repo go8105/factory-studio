@@ -48,6 +48,15 @@ export type ShipOrder = {
   lines: ShipOrderLine[];
 };
 
+/** TMS가 "차에 실었다"고 말한 출하지시 (DSN-23 Q1). TMS를 끄면 sourceOff가 'tms'다. */
+type TransportLoad = {
+  shipmentOrderNo: string;
+  dispatchNo: string;
+  vehicleNo: string;
+  loadedAt: string;
+};
+type TransportLoads = { sourceOff: string | null; rows: TransportLoad[] };
+
 export const SHIP_STATUS: Record<
   ShipOrder["status"],
   [string, "normal" | "warning" | "issue"]
@@ -60,12 +69,13 @@ const today = () => new Date().toLocaleDateString("sv-SE");
 
 export function ShipmentOrders() {
   const { data, error, reload } = useLists<
-    [ShipOrder[], Order[], Partner[], Item[]]
-  >(["/shipment-orders", "/sales-orders", PARTNERS, ITEMS]);
+    [ShipOrder[], Order[], Partner[], Item[], TransportLoads]
+  >(["/shipment-orders", "/sales-orders", PARTNERS, ITEMS, "/transport-loads"]);
   const { send, pending, error: saveError, setError } = useSend(reload);
   const [selectedId, setSelectedId] = useState<number>();
   const [reason, setReason] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [waitingOnly, setWaitingOnly] = useState(false);
   const [create, setCreate] = useState({
     shipOrderNo: "",
     salesOrderId: 0,
@@ -73,7 +83,21 @@ export function ShipmentOrders() {
   });
   const [qtys, setQtys] = useState<Record<number, string>>({});
 
-  const [shipOrders, orders, partners, items] = data ?? [undefined, [], [], []];
+  const [shipOrders, orders, partners, items, loads] = data ?? [
+    undefined,
+    [],
+    [],
+    [],
+    undefined,
+  ];
+  // 상차는 TMS가 적는다. ERP는 읽기만 하고 확정은 사람이 여기서 한다(DSN-23 Q1).
+  const loaded = new Map(
+    (loads?.rows ?? []).map((r) => [r.shipmentOrderNo, r]),
+  );
+  // 출하 확정 대기 = 아직 미출하인데 차에는 실린 것. 확정할 차례라는 뜻이다.
+  const rows = (shipOrders ?? []).filter(
+    (o) => !waitingOnly || (o.status === "open" && loaded.has(o.shipOrderNo)),
+  );
   const name = labels(partners, items);
   const errors = fieldErrors(saveError);
   const selected = shipOrders?.find((s) => s.id === selectedId);
@@ -195,6 +219,16 @@ export function ShipmentOrders() {
       label: "출하",
       render: (r) => r.shipmentNo ?? r.cancelReason ?? "-",
     },
+    {
+      key: "orderNo",
+      label: "운송",
+      render: (r) => {
+        const load = loaded.get(r.shipOrderNo);
+        if (load) return `${load.vehicleNo} · ${load.dispatchNo} 상차 완료`;
+        // 꺼진 TMS는 '아직 안 실었다'가 아니라 '모른다'다.
+        return loads?.sourceOff ? "모름" : "-";
+      },
+    },
   ];
   const lineColumns: Column<ShipOrderLine>[] = [
     { key: "lineNo", label: "수주 행" },
@@ -244,15 +278,25 @@ export function ShipmentOrders() {
         subtitle="수주 명세에서 출하할 수량을 배정합니다"
         help="erp/e-05"
         actions={
-          <button
-            type="button"
-            aria-pressed={panelOpen}
-            onClick={() =>
-              guard.guard(() => (panelOpen ? closeCreate() : openCreate()))
-            }
-          >
-            출하지시 만들기
-          </button>
+          <>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={waitingOnly}
+                onChange={(e) => setWaitingOnly(e.target.checked)}
+              />
+              출하 확정 대기만
+            </label>
+            <button
+              type="button"
+              aria-pressed={panelOpen}
+              onClick={() =>
+                guard.guard(() => (panelOpen ? closeCreate() : openCreate()))
+              }
+            >
+              출하지시 만들기
+            </button>
+          </>
         }
       />
       <p className="muted">
@@ -269,19 +313,27 @@ export function ShipmentOrders() {
           <section className="fill">
             <div className="section-block">
               <DataTable
-                rows={shipOrders}
+                rows={rows}
                 columns={columns}
                 caption="출하지시 목록"
                 offset={0}
-                total={shipOrders.length}
-                limit={shipOrders.length || 1}
+                total={rows.length}
+                limit={rows.length || 1}
                 onPage={() => undefined}
                 empty={
-                  <EmptyState
-                    reason="등록된 출하지시가 없습니다. 패널을 열어 수주를 골라 지시하세요."
-                    action="출하지시 만들기"
-                    onAction={() => guard.guard(openCreate)}
-                  />
+                  waitingOnly ? (
+                    <EmptyState
+                      reason="차에 실린 미출하 지시가 없습니다. TMS 배차 상세(R-04)에서 상차하면 여기에 나옵니다."
+                      action="전체 보기"
+                      onAction={() => setWaitingOnly(false)}
+                    />
+                  ) : (
+                    <EmptyState
+                      reason="등록된 출하지시가 없습니다. 패널을 열어 수주를 골라 지시하세요."
+                      action="출하지시 만들기"
+                      onAction={() => guard.guard(openCreate)}
+                    />
+                  )
                 }
               />
             </div>

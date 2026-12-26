@@ -1,7 +1,7 @@
-"""TMS API (DSN-23). 1c 기준정보 여섯(R-10~R-13) + 1d 배차(R-02~R-04).
+"""TMS API (DSN-23). 1c 기준정보 여섯(R-10~R-13) + 1d 배차(R-02~R-04) + 1e 배송(R-06·R-07).
 
 기준정보 여섯은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
-배차는 `fs.tms.dispatch`가 규칙을 갖는다. 배송 실행·운임은 1e 뒤에 붙는다.
+배차는 `fs.tms.dispatch`, 배송 실행(1e)은 `fs.tms.delivery`가 규칙을 갖는다. 운임은 1f에 붙는다.
 """
 
 # 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
@@ -17,7 +17,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.tms import dispatch, masters
+from fs.tms import delivery, dispatch, masters
 from fs.tms.schema import (
     CarrierCreate,
     CarrierUpdate,
@@ -29,6 +29,7 @@ from fs.tms.schema import (
     PointUpdate,
     RateCreate,
     RateUpdate,
+    StopFinish,
     VehicleCreate,
     VehicleUpdate,
     ZoneCreate,
@@ -241,3 +242,37 @@ def post_cancel(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": dispatch.cancel(context, no, payload.reason, key)}
+
+
+# ── 배송 실행 (R-06·R-07) ────────────────────────────────────────────────────
+
+
+@router.get("/my-dispatches")
+def list_my_dispatches(driver: str, context: Auth):
+    """R-06 내 배송. 기사 코드 하나로 찾는다 — 현장 단말에는 로그인이 없다(Q4)."""
+    return {"data": delivery.my_dispatches(context, driver)}
+
+
+@router.post("/dispatches/{no}/stops/{seq}/arrive")
+def post_stop_arrived(
+    no: str,
+    seq: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": delivery.arrive(context, no, seq, key)}
+
+
+@router.post("/dispatches/{no}/stops/{seq}/finish")
+def post_stop_finished(
+    no: str,
+    seq: int,
+    payload: StopFinish,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": delivery.finish(context, no, seq, payload.model_dump(), key)}
