@@ -205,7 +205,6 @@ def transport_arrivals(context):
         return {"sourceOff": None, "rows": rows}
 
 
-
 def list_notices(
     context,
     status=None,
