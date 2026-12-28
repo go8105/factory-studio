@@ -1,9 +1,15 @@
 // Q-01 품질 대시보드 — KPI 4개 + 주요 차트·보조 영역(UI-02 D 패턴, F-01 기준).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
 import { api, ApiError } from "../shared/api";
-import { Badge, ErrorNotice, Loading, PageTitle } from "../shared/components";
+import {
+  Badge,
+  ErrorNotice,
+  Loading,
+  PageTitle,
+  StatTile,
+} from "../shared/components";
 import {
   ModuleOff,
   moduleOff,
@@ -16,6 +22,12 @@ import {
 type DashboardData = {
   month: string;
   inspected: number;
+  previous: {
+    month: string;
+    samePeriod: boolean;
+    inspected: number;
+    passRate: string | null;
+  };
   passRate: string | null;
   activeHolds: number;
   pendingLots: number | null;
@@ -29,31 +41,6 @@ type DashboardData = {
   openClaims: number;
   gaugesDue: number;
 };
-
-function Tile({
-  label,
-  value,
-  unit,
-  note,
-  badge,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  note: string;
-  badge?: ReactNode;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>
-        {value} {unit && <span>{unit}</span>}
-      </strong>
-      {badge}
-      <small>{note}</small>
-    </section>
-  );
-}
 
 /** 일자별 검사 수(막대)와 불합격 수(진한 부분). 값은 막대 아래 표로도 읽을 수 있다. */
 function DailyBars({ daily }: { daily: DashboardData["daily"] }) {
@@ -229,13 +216,18 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="검사"
               value={String(data.inspected)}
               unit="건"
               note="이 달 확정 검사"
+              delta={{
+                current: data.inspected,
+                base: data.previous.inspected,
+                baseLabel: data.previous.samePeriod ? "전월 같은 기간" : "전월",
+              }}
             />
-            <Tile
+            <StatTile
               label="합격률"
               value={data.passRate ?? "계산 불가"}
               unit={data.passRate === null ? undefined : "%"}
@@ -245,7 +237,7 @@ export function Dashboard() {
                   : "합격 ÷ 확정 검사"
               }
             />
-            <Tile
+            <StatTile
               label="활성 보류"
               value={String(data.activeHolds)}
               unit="LOT"
@@ -254,7 +246,7 @@ export function Dashboard() {
                 data.activeHolds > 0 && <Badge tone="issue">처분 필요</Badge>
               }
             />
-            <Tile
+            <StatTile
               label="검사 대기"
               value={
                 data.pendingLots === null

@@ -1,9 +1,15 @@
 // W-01 재고 대시보드 — KPI 4개 + 품목별 현재고·원천별 미반영·월 입출고(UI-02 D 패턴, F-01 기준).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
 import { api, ApiError } from "../shared/api";
-import { Badge, ErrorNotice, Loading, PageTitle } from "../shared/components";
+import {
+  Badge,
+  ErrorNotice,
+  Loading,
+  PageTitle,
+  StatTile,
+} from "../shared/components";
 import {
   KIND_LABEL,
   ModuleOff,
@@ -44,31 +50,6 @@ type DashboardData = {
     unit: string;
   }[];
 };
-
-function Tile({
-  label,
-  value,
-  unit,
-  note,
-  badge,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  note: string;
-  badge?: ReactNode;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>
-        {value} {unit && <span>{unit}</span>}
-      </strong>
-      {badge}
-      <small>{note}</small>
-    </section>
-  );
-}
 
 export function Dashboard() {
   const { fail } = useSession();
@@ -130,19 +111,19 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="원자재 품목"
               value={String(data.rawItems)}
               unit="품목"
               note="재고가 있는 원자재"
             />
-            <Tile
+            <StatTile
               label="완제품 LOT"
               value={String(data.fgLots)}
               unit="LOT"
               note="재고가 남은 완제품 LOT"
             />
-            <Tile
+            <StatTile
               label="음수 재고"
               value={String(data.negativeCount)}
               unit="건"
@@ -155,7 +136,7 @@ export function Dashboard() {
                 )
               }
             />
-            <Tile
+            <StatTile
               label="미반영 원천"
               value={
                 data.pendingSources === null

@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from fs.common.auth import AuthContext
-from fs.common.clock import business_today
+from fs.common.clock import business_today, previous_month
 from fs.common.engine import read
 from fs.common.errors import ApiError
 from fs.common.scope import read_scope
@@ -127,11 +127,26 @@ def _attendance(
         .mappings()
         .one()
     )
+    # 전월 같은 기간 연장 근로. 재직 인원은 시점 값이라 비교하지 않는다.
+    prev_month, prev_start, prev_end, same_period = previous_month(month)
+    prev_overtime = connection.execute(
+        text(
+            "SELECT coalesce(sum(overtime_minutes),0) FROM hr.attendance "
+            "WHERE workspace_id=:w AND generation_id=:g "
+            "AND work_date >= :first AND work_date < :last"
+        ),
+        {**_scope(scoped), "first": prev_start.date(), "last": prev_end.date()},
+    ).scalar_one()
     return {
         "overtimeHours": str(Decimal(row["overtime"]) / 60),
         "nightHours": str(Decimal(row["night"]) / 60),
         "holidayHours": str(Decimal(row["holiday"]) / 60),
         "absentDays": row["absent_days"],
+        "previous": {
+            "month": prev_month,
+            "samePeriod": same_period,
+            "overtimeHours": str(Decimal(prev_overtime) / 60),
+        },
     }
 
 

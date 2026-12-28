@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
 import { api, ApiError } from "../shared/api";
-import { ErrorNotice, Loading, PageTitle } from "../shared/components";
+import {
+  ErrorNotice,
+  Loading,
+  PageTitle,
+  StatTile,
+} from "../shared/components";
 import {
   ERP,
   labels,
@@ -36,24 +41,6 @@ type DashboardData = {
   }[];
   pending: { uninvoicedSales: number; unappliedReceipts: number };
 };
-
-function Tile({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string;
-  note: string;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </section>
-  );
-}
 
 export function Dashboard() {
   const { fail } = useSession();
@@ -108,22 +95,22 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="당월 매출"
               value={won(data.salesSupply)}
               note={`공급가액 · ${data.salesCount}건 · 합계 ${won(data.salesTotal)}`}
             />
-            <Tile
+            <StatTile
               label="미수금"
               value={won(data.receivableBalance)}
               note="채권 원금 − 소명액(월과 무관)"
             />
-            <Tile
+            <StatTile
               label="미지급"
               value={won(data.payableBalance)}
               note="채무 원금 − 소명액(월과 무관)"
             />
-            <Tile
+            <StatTile
               label="수주잔"
               value={won(data.orderBacklog)}
               note="(수주 − 출하) × 단가"

@@ -22,7 +22,7 @@ from sqlalchemy import Connection, text
 
 from fs.common import master
 from fs.common.auth import AuthContext
-from fs.common.clock import business_today
+from fs.common.clock import business_today, previous_month
 from fs.common.engine import action, read
 from fs.common.errors import ApiError
 from fs.common.scope import read_scope
@@ -1352,6 +1352,21 @@ def dashboard(context: AuthContext, month: str | None) -> dict[str, Any]:
             .mappings()
             .one()
         )
+        # 전월 같은 기간 검사. 날짜로 자른다 — 진행 중인 달을 전월 전체와 견주면
+        # 늘 모자라 보인다. 미결 NCR·CAPA·클레임은 시점 집계라 비교하지 않는다.
+        prev_month, prev_start, prev_end, same_period = previous_month(month)
+        prev_counts = (
+            connection.execute(
+                text(
+                    "SELECT count(*) total, count(*) FILTER (WHERE result='PASS') passed "
+                    f"FROM qms.inspection WHERE {_S} AND status='confirmed' "
+                    "AND inspected_on >= :start AND inspected_on < :end"
+                ),
+                {**params, "start": prev_start.date(), "end": prev_end.date()},
+            )
+            .mappings()
+            .one()
+        )
         daily = [
             _row(r)
             for r in connection.execute(
@@ -1434,9 +1449,18 @@ def dashboard(context: AuthContext, month: str | None) -> dict[str, Any]:
             if state["dueState"] in ("SOON", "OVERDUE") or state["lastResult"] == "FAIL"
         )
     total, passed = counts["total"], counts["passed"]
+    prev_total, prev_passed = prev_counts["total"], prev_counts["passed"]
     return {
         "month": month,
         "inspected": total,
+        "previous": {
+            "month": prev_month,
+            "samePeriod": same_period,
+            "inspected": prev_total,
+            "passRate": None
+            if prev_total == 0
+            else f"{Decimal(prev_passed) * 100 / Decimal(prev_total):.1f}",
+        },
         "passRate": None
         if total == 0
         else f"{Decimal(passed) * 100 / Decimal(total):.1f}",

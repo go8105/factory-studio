@@ -340,6 +340,12 @@ it("대시보드는 검사가 없으면 합격률을 계산하지 않고 MES를 
     [`GET ${Q}/dashboard`]: ok({
       month: "2026-09",
       inspected: 0,
+      previous: {
+        month: "2026-08",
+        samePeriod: false,
+        inspected: 10,
+        passRate: "90.0",
+      },
       passRate: null,
       activeHolds: 0,
       pendingLots: null,

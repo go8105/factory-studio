@@ -1,7 +1,12 @@
 // B-01 건물 대시보드 — KPI 4개 + 최근 7일 분해 + 활성 경보 + 구역 카드(UI-02 D 패턴, F-01 기준).
-import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Badge, ErrorNotice, Loading, PageTitle } from "../shared/components";
+import {
+  Badge,
+  ErrorNotice,
+  Loading,
+  PageTitle,
+  StatTile,
+} from "../shared/components";
 import {
   AdvanceControl,
   ModuleOff,
@@ -51,31 +56,6 @@ type DashboardData = {
   };
 };
 
-function Tile({
-  label,
-  value,
-  unit,
-  note,
-  badge,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  note: string;
-  badge?: ReactNode;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>
-        {value} {unit && <span>{unit}</span>}
-      </strong>
-      {badge}
-      <small>{note}</small>
-    </section>
-  );
-}
-
 const pct = (part: string, whole: string) =>
   Number(whole) ? num((Number(part) / Number(whole)) * 100) : "—";
 
@@ -101,7 +81,7 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="어제 사업장 전력"
               value={off ? "계산 불가" : num(day?.site, 0)}
               unit={off ? undefined : "kWh"}
@@ -109,13 +89,13 @@ export function Dashboard() {
                 off ? "FEMS 꺼짐" : `${data.yesterday} · FEMS 최상위 계측기`
               }
             />
-            <Tile
+            <StatTile
               label="공용 비율"
               value={off || !day ? "—" : pct(day.common, day.site)}
               unit={off || !day ? undefined : "%"}
               note={off ? "FEMS 꺼짐 · 계산 불가" : "공용 계측 ÷ 사업장 전력"}
             />
-            <Tile
+            <StatTile
               label="활성 경보"
               value={String(data.alarms.length)}
               unit="건"
@@ -128,7 +108,7 @@ export function Dashboard() {
                 )
               }
             />
-            <Tile
+            <StatTile
               label="이번 달 원단위"
               value={data.month.euiKwhPerM2 ?? "—"}
               unit={data.month.euiKwhPerM2 ? "kWh/㎡" : undefined}
@@ -148,7 +128,7 @@ export function Dashboard() {
                 </Link>
               }
             />
-            <Tile
+            <StatTile
               label="쾌적 시간 비율"
               value={percent(data.month.comfortRatio)}
               note={`${data.month.month} · 전 구역·지표 합산`}
@@ -158,7 +138,7 @@ export function Dashboard() {
                 </Link>
               }
             />
-            <Tile
+            <StatTile
               label="설비 경보·피크"
               value={String(
                 data.equipmentAlarms.length + data.demandPlans.length,
@@ -173,7 +153,7 @@ export function Dashboard() {
                 )
               }
             />
-            <Tile
+            <StatTile
               label="미계측 잔여"
               value={off || !day ? "—" : pct(day.residual, day.site)}
               unit={off || !day ? undefined : "%"}

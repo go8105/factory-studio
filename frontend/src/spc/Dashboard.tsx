@@ -6,6 +6,7 @@ import {
   ErrorNotice,
   Loading,
   PageTitle,
+  StatTile,
 } from "../shared/components";
 import {
   JUDGEMENT_LABEL,
@@ -36,24 +37,6 @@ type DashboardData = {
   cards: Card[];
 };
 
-function Tile({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string;
-  note: string;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </section>
-  );
-}
-
 export function Dashboard() {
   const { data, error, reload } = useGet<DashboardData>("/dashboard");
   if (moduleOff(error)) return <ModuleOff />;
@@ -71,24 +54,24 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="관리 특성"
               value={String(data.characteristicCount)}
               note="사용 중"
             />
-            <Tile
+            <StatTile
               label="미조치 이상"
               value={`${data.openSignals}건`}
               note={`${data.openSignalCharacteristics}개 특성`}
             />
-            <Tile
+            <StatTile
               label="공정능력"
               value={`충분 ${data.capability.CAPABLE}`}
               note={`주의 ${data.capability.MARGINAL} · 부족 ${data.capability.INCAPABLE} (Cpk 1.33·1.00 기준)`}
             />
             {/* 타일은 네 개로 맞춘다. 규격 이탈은 같은 "최근 7일"이라 한 타일에 묶었다
                 (다섯 개면 솔루션마다 KPI 줄 규격이 달라진다. UI-REDESIGN-02). */}
-            <Tile
+            <StatTile
               label="최근 7일"
               value={`부분군 ${data.weekSubgroups}`}
               note={`규격 이탈 ${data.weekSpecViolations}건 · 관리 이탈과 별개(개별 측정값)`}

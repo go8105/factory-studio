@@ -1,5 +1,5 @@
 // H-01 인사 현황 — 인원·입퇴사·근태·연차·자격 만료·평가 진행 (DSN-30 F41, UI-02 D 패턴).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
 import { ApiError, api } from "../shared/api";
@@ -9,6 +9,7 @@ import {
   ErrorNotice,
   Loading,
   PageTitle,
+  StatTile,
 } from "../shared/components";
 import { moduleOff } from "../shared/hooks";
 import { thisMonth } from "./Attendance";
@@ -33,6 +34,7 @@ type Overview = {
     nightHours: string;
     holidayHours: string;
     absentDays: number;
+    previous: { month: string; samePeriod: boolean; overtimeHours: string };
   };
   leave: { grantedDays: string; usedDays: string; usageRate: string | null };
   expiring: {
@@ -51,30 +53,6 @@ type Overview = {
   }[];
 };
 
-function Tile({
-  label,
-  value,
-  unit,
-  note,
-  badge,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  note: string;
-  badge?: ReactNode;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>
-        {value} {unit && <span>{unit}</span>}
-      </strong>
-      {badge}
-      <small>{note}</small>
-    </section>
-  );
-}
 const hours = (value: string) => Number(value).toFixed(1);
 
 export function Overview() {
@@ -143,23 +121,32 @@ export function Overview() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="재직 인원"
               value={String(total.active)}
               unit="명"
               note={`휴직 ${total.onLeave} · 퇴직 ${total.retired}`}
             />
-            <Tile
+            <StatTile
               label={`${month} 입·퇴사`}
               value={`${data.moves.hires} / ${data.moves.leavers}`}
               unit="명"
               note="입사 / 퇴사"
             />
-            <Tile
+            <StatTile
               label="연장 근로"
               value={hours(data.attendance.overtimeHours)}
               unit="시간"
               note={`야간 ${hours(data.attendance.nightHours)} · 휴일 ${hours(data.attendance.holidayHours)}시간`}
+              /* 연장 근로는 줄어드는 쪽이 좋다. */
+              delta={{
+                current: Number(data.attendance.overtimeHours),
+                base: Number(data.attendance.previous.overtimeHours),
+                baseLabel: data.attendance.previous.samePeriod
+                  ? "전월 같은 기간"
+                  : "전월",
+                better: "down",
+              }}
               badge={
                 data.attendance.absentDays > 0 ? (
                   <Badge tone="warning">
@@ -168,7 +155,7 @@ export function Overview() {
                 ) : undefined
               }
             />
-            <Tile
+            <StatTile
               label={`${month.slice(0, 4)}년 연차 사용률`}
               value={data.leave.usageRate ?? "—"}
               unit={data.leave.usageRate ? "%" : undefined}

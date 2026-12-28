@@ -64,6 +64,11 @@ const overview = {
     nightHours: "1.0",
     holidayHours: "0",
     absentDays: 2,
+    previous: {
+      month: "2026-08",
+      samePeriod: false,
+      overtimeHours: "120",
+    },
   },
   leave: { grantedDays: "15.0", usedDays: "3.0", usageRate: "20.0" },
   expiring: [
@@ -93,6 +98,11 @@ const me = {
   attendance: {
     workedDays: 20,
     absentDays: 0,
+    previous: {
+      month: "2026-08",
+      samePeriod: false,
+      overtimeHours: "120",
+    },
     leaveDays: 2,
     overtimeMinutes: 120,
     nightMinutes: 0,
