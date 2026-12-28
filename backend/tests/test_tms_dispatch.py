@@ -9,6 +9,10 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+# TMS 시드(1g)는 이 검사들이 직접 깐 기준정보와 겹친다. 여기서는 빈 TMS로 시작한다.
+SEEDS = ("erp", "wms", "mes")
+EMPTY_MODULES = ("tms",)
+
 BASE = "/api/v1/tms"
 # 시드의 미출하 출하지시 넷. 앞 둘은 거래처 C-002, 뒤 둘은 C-003이다.
 OPEN_ORDERS = ("SH-O-0005", "SH-O-0006", "SH-O-0007", "SH-O-0008")
