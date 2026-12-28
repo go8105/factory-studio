@@ -1,3 +1,19 @@
+## 2026-12-28 TMS-1f — 조달 운송·운임·정산 (다음: TMS-1g 현황·지표·시드·배포)
+
+- **브랜치**: `tms-1f` (main `c6e5d947` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 변경 없음.**
+- **끝난 것**: `fs/tms/procurement.py`(조달 대상·INBOUND 배차·공장 도착) · `fs/tms/cost.py`(운임 생성·운행 비용·운송사 정산) · 화면 R-05·R-08·R-09 · 도움말 3편 + W-08 보강 · **WMS `GET /api/v1/wms/transport-arrivals`**. 메뉴 214 → **217**. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **TMS-1g 현황·지표·시드·배포** — R-01 배송 현황판(F51) · R-14 운송 지표(F52, `monthly_summary()`가 이미 있다) · **TMS 시드**(`backend/seed/`에 tms 표 10개, `SeedWriter.metadata.reflect`에 `tms`를 더해야 한다) · 런처 타일 · `SEED_VERSION` 올리고 운영 배포.
+- **주의**:
+  - **운임은 손으로 넣지 못한다.** BASE·EXTRA_STOP는 운행 완료가 운임표로 만들고(`cost.make_freight`), 사람이 적는 것은 WAITING·TOLL·FUEL·OTHER 넷뿐이다. **맞는 운임표가 없으면 아무 줄도 만들지 않는다** — 0원짜리 줄을 넣지 말 것.
+  - **운행 완료 지점이 둘이다.** 출하는 `delivery.finish()`의 자동 완료, 조달은 `procurement.arrive_at_plant()`. 운행 완료에 뭔가를 붙일 일이 있으면 **두 곳 다** 봐야 한다.
+  - **배차 목록은 방향을 거른다.** `GET /dispatches?direction=OUTBOUND`가 R-04, `/inbound-dispatches`가 R-05, 거르지 않은 것이 R-08이다. 새 화면을 더할 때 어느 쪽인지 정할 것.
+  - **정산 확정은 비용을 잠근다**(`dispatch.settlement_id`). 취소하면 `settlement_id`를 비우고 정산서는 남긴다. 운송사·달마다 살아 있는 정산서는 하나(서비스가 막는다 — DB 부분 유니크는 확정만 막는다).
+  - **대기(WAITING)는 금액으로 적는다.** 운임표의 `waiting_rate_per_hour`는 아직 계산에 쓰이지 않는다 — 시간 × 단가로 바꾸려면 입력 칸부터 늘려야 한다.
+  - **ERP 납품 확인·직접 매입은 TMS 쪽만 준비됐다.** `deliveries()`·`carrier_settlements()`를 ERP 화면에 붙이는 일이 남아 있다(E-06 출하, ERP 매입).
+  - **도움말에서 닫는 `**` 앞에 괄호·따옴표를 두지 말 것.** 이번에도 `**조달(INBOUND)**입니다`가 CI 5단계를 깼다.
+  - 로컬 병렬 CI 3단계는 여전히 불안정하다. 재실행 전에 `<이름>_gw0~3_test` 워커 DB를 지운다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 운임·정산만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_cost.py backend/tests/test_tms_procurement.py`, 화면은 `npm --prefix frontend test -- --maxWorkers=1 src/tms/`. 브라우저는 backend·frontend를 띄우고 게스트로 **ERP·MES·WMS 화면을 한 번씩 연 뒤**(지연 시드 복사) 권역·운송사·용차·기사·상차지·**운임표**를 만들고 `/tms/inbound-dispatches`.
+
 ## 2026-12-26 TMS-1e — 배송 실행·ERP 출하 확정 대기 (다음: TMS-1f 조달·운임·정산 + WMS 고리)
 
 - **브랜치**: `tms-1e` (main `5a398b31` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 변경 없음.**
