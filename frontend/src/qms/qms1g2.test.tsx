@@ -147,6 +147,12 @@ it("검사가 없는 달은 빈 표가 아니라 그 사실을 알린다", async
 const dashboard = {
   month: "2026-09",
   inspected: 3,
+  previous: {
+    month: "2026-08",
+    samePeriod: false,
+    inspected: 2,
+    passRate: "100.0",
+  },
   passRate: "66.7",
   activeHolds: 1,
   pendingLots: 2,

@@ -1,44 +1,15 @@
 // C-01 보전 개요 — 지금 무엇을 해야 하는지 한 화면에 (UI-02 D 패턴).
 // 숫자는 모두 조회 계산이다. 저장하지 않으므로 다른 화면에서 고치면 여기도 바뀐다.
-import { Link } from "react-router-dom";
 import {
   Badge,
   EmptyState,
   ErrorNotice,
   Loading,
   PageTitle,
+  StatTile,
 } from "../shared/components";
 import { moduleOff, useGet } from "./hooks";
 import { qty, type Overview as Data } from "./common";
-
-function Tile({
-  label,
-  value,
-  note,
-  to,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  to?: string;
-}) {
-  const body = (
-    <>
-      <p>{label}</p>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </>
-  );
-  return to ? (
-    <Link className="stat-tile" to={to} aria-label={label}>
-      {body}
-    </Link>
-  ) : (
-    <section className="stat-tile" aria-label={label}>
-      {body}
-    </section>
-  );
-}
 
 export function Overview() {
   const { data, error, reload } = useGet<Data>("/overview");
@@ -64,13 +35,13 @@ export function Overview() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="미조치 작업지시"
               value={`${data.requested}건`}
               note={`진행 중 ${data.inProgress}건 · 고장 ${data.openBm}건`}
               to="/cmms/work-orders"
             />
-            <Tile
+            <StatTile
               label="전환 대기 신호"
               value={`${data.pendingSignals}건`}
               note={
@@ -80,7 +51,7 @@ export function Overview() {
               }
               to="/cmms/signals"
             />
-            <Tile
+            <StatTile
               label="주기 도래 PM"
               value={`${data.duePlans.length}건`}
               note={
@@ -90,7 +61,7 @@ export function Overview() {
               }
               to="/cmms/pm-plans"
             />
-            <Tile
+            <StatTile
               label="설비"
               value={`${data.assetCount}대`}
               note={`중요도 A ${data.criticalCount}대`}

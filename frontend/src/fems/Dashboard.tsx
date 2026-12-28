@@ -1,6 +1,6 @@
 // F-01 대시보드 — 이번 달 얼마나 썼고 목표 대비 어떤가 (FS-018f)
 // 1차에너지(TOE)는 PRIMARY, 배출량은 EMISSION 계수로 서버가 따로 계산한다.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
 import { api, ApiError } from "../shared/api";
@@ -10,6 +10,7 @@ import {
   ErrorNotice,
   Loading,
   PageTitle,
+  StatTile,
 } from "../shared/components";
 import type { SummaryRow } from "./Allocations";
 import { formatAt } from "./Readings";
@@ -72,34 +73,10 @@ const QUALITY_LABEL: Record<string, string> = {
   estimated: "추정",
   reset: "리셋",
 };
-function Tile({
-  label,
-  value,
-  unit,
-  note,
-  badge,
-}: {
-  label: string;
-  value: string;
-  unit: string;
-  note: string;
-  badge?: ReactNode;
-}) {
-  return (
-    <section className="stat-tile" aria-label={label}>
-      <p>{label}</p>
-      <strong>
-        {value} <span>{unit}</span>
-      </strong>
-      {badge}
-      <small>{note}</small>
-    </section>
-  );
-}
 export function TargetTile({ target }: { target: DashboardData["target"] }) {
   if (target.status === "UNSET" || target.achievementRate === null)
     return (
-      <Tile
+      <StatTile
         label="목표 대비"
         value="미설정"
         unit=""
@@ -108,7 +85,7 @@ export function TargetTile({ target }: { target: DashboardData["target"] }) {
     );
   const within = Number(target.achievementRate) <= 100;
   return (
-    <Tile
+    <StatTile
       label="목표 대비"
       value={num(target.achievementRate, 1)}
       unit="%"
@@ -310,7 +287,7 @@ export function Dashboard() {
       ) : (
         <>
           <div className="kpi-grid">
-            <Tile
+            <StatTile
               label="총 소비"
               value={num(data.primaryEnergy.total, 3)}
               unit="TOE"
@@ -322,7 +299,7 @@ export function Dashboard() {
               }
             />
             <TargetTile target={data.target} />
-            <Tile
+            <StatTile
               label="예상 요금"
               value={num(data.charge.total, 0)}
               unit="원"
@@ -333,7 +310,7 @@ export function Dashboard() {
                 )
               }
             />
-            <Tile
+            <StatTile
               label="배출량"
               value={num(data.emission.total, 3)}
               unit="tCO2eq"

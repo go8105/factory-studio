@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 
 from fs.common.auth import AuthContext
-from fs.common.clock import business_today
+from fs.common.clock import business_today, previous_month
 from fs.common.errors import ApiError
 from fs.common.scope import read_scope
 from fs.mes import repository as repo
@@ -66,24 +66,6 @@ def _produced_and_rate(results) -> tuple[Decimal, str | None]:
     return produced, rate
 
 
-def _previous_month(month: str) -> tuple[str, datetime, datetime, bool]:
-    """바로 앞 달. 조회 월이 1월이면 지난해 12월이다.
-
-    진행 중인 달을 전월 **전체**와 비교하면 늘 크게 모자라 보인다(22일까지 쌓인 값을
-    30일치와 견주는 꼴). 그래서 이달을 볼 때는 전월도 **같은 날까지만** 센다.
-    네 번째 값이 그 '같은 기간'인지 여부다.
-    """
-    year, mon = (int(part) for part in month.split("-"))
-    year, mon = (year - 1, 12) if mon == 1 else (year, mon - 1)
-    prev_month, start, end = _month_range(f"{year:04d}-{mon:02d}")
-    today = business_today()
-    if month != f"{today.year:04d}-{today.month:02d}":
-        return prev_month, start, end, False
-    # 이달에 흐른 일수만큼만 전월에서 센다. 전월이 더 짧으면 전월 끝까지다.
-    elapsed = timedelta(days=today.day - 1)
-    return prev_month, start, min(start + elapsed, end), True
-
-
 RESULT_SQL = """
 SELECT x.good_qty, x.output_qty, x.defect_qty, x.defect_reason, s.sequence_no,
        (SELECT max(s2.sequence_no) FROM mes.route_step s2
@@ -116,7 +98,7 @@ def dashboard(context: AuthContext, month: str | None) -> dict[str, Any]:
             "AND received_at >= :start AND received_at < :end"
         )
         received = connection.execute(received_sql, params).scalar_one()
-        prev_month, prev_start, prev_end, same_period = _previous_month(month)
+        prev_month, prev_start, prev_end, same_period = previous_month(month)
         prev_params = {**params, "start": prev_start, "end": prev_end}
         prev_produced, prev_rate = _produced_and_rate(
             connection.execute(text(RESULT_SQL), prev_params).mappings().all()

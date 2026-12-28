@@ -29,3 +29,32 @@ def guest_expires_at() -> datetime:
     return datetime.combine(
         real_today() + timedelta(days=1), time(0), ZoneInfo("Asia/Seoul")
     )
+
+
+def month_range(month: str) -> tuple[datetime, datetime]:
+    """그 달의 [시작, 끝) 경계. 월 경계는 한국 시각으로 자른다(사업장 기본 시간대)."""
+    start = date.fromisoformat(f"{month}-01")
+    end = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    kst = ZoneInfo("Asia/Seoul")
+    return (
+        datetime.combine(start, time(0), kst),
+        datetime.combine(end, time(0), kst),
+    )
+
+
+def previous_month(month: str) -> tuple[str, datetime, datetime, bool]:
+    """바로 앞 달의 (월, 시작, 끝, 같은 기간인지). 1월의 앞 달은 지난해 12월이다.
+
+    진행 중인 달을 전월 **전체**와 비교하면 늘 크게 모자라 보인다(22일까지 쌓인 값을
+    30일치와 견주는 꼴). 그래서 이달을 볼 때는 전월도 **같은 날까지만** 센다.
+    네 번째 값이 그 '같은 기간'인지 여부다 — 화면이 "전월"과 "전월 같은 기간"을 가른다.
+    """
+    year, mon = (int(part) for part in month.split("-"))
+    year, mon = (year - 1, 12) if mon == 1 else (year, mon - 1)
+    name = f"{year:04d}-{mon:02d}"
+    start, end = month_range(name)
+    today = business_today()
+    if month != f"{today.year:04d}-{today.month:02d}":
+        return name, start, end, False
+    # 이달에 흐른 일수만큼만 전월에서 센다. 전월이 더 짧으면 전월 끝까지다.
+    return name, start, min(start + timedelta(days=today.day - 1), end), True

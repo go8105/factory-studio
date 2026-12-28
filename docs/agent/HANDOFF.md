@@ -1,3 +1,19 @@
+## 2026-12-28 UI-REDESIGN-05 — KPI 비교 나머지 솔루션 (다음: 시드 폭 또는 LOT 계보 그래프)
+
+- **브랜치**: `ui-kpi-rest` (origin/main `0f5e17af` 기준). **담당**: Claude Code. **DB·마이그레이션 변경 없음.**
+- **끝난 것**: **복제 `Tile` 9개 → 공통 `StatTile` 1개**(erp·fems·qms·wms·bems·spc·cmms·hr 이관) · 전월 계산을 `fs/common/clock.py`의 `month_range()`·`previous_month()`로 올림(MES 로컬 구현 제거) · **QMS 검사 건수**와 **HR 연장 근로**에 전월 비교. 자세한 것은 `docs/progress.md` 맨 위.
+- **중요 — 붙이지 않은 곳이 더 많고 그게 맞다**: 공간 하나당 데이터를 재 보고 결정했다.
+  - **FEMS**: 계측이 **공간당 딱 31일**이라 전월이 늘 비어 `비율 없음`만 뜬다. 22만 행에 질의 3개를 더하는 값이 없어 **되돌렸다.** F-01에는 이미 "목표 대비"가 있다.
+  - **ERP**: 매출이 **공간당 4건**. 미수금·미지급·수주잔고는 시점 잔액이라 애초에 비교 불가. **되돌렸다.**
+  - **WMS·CMMS**: KPI가 전부 시점 스냅샷. **BEMS·SPC**: 대시보드에 월 파라미터 자체가 없다.
+  - **규칙: 그 숫자가 "월 흐름"일 때만 전월 비교가 성립한다.** 잔액·재고·대기 건수에 붙이면 뜻이 없다.
+- **다음 할 일**: ① **시드 폭 넓히기** — 공간당 FEMS 31일·ERP 매출 4건이 비교와 추세 화면 전체의 발목을 잡는다. 이걸 넓히면 FEMS/ERP 비교도 되살릴 수 있다. ② 레퍼런스 분석 제안 1번 **LOT 계보 그래프**(`mes/interface.py` `lot_trace` 이미 있음, 백엔드 0) ③ 행 맥락 칩 ④ 브레드크럼.
+- **주의**:
+  - 새 대시보드에 전월 비교를 붙일 때는 `previous_month()`를 쓴다. **진행 중인 달이면 전월도 같은 날까지만 센다**(`samePeriod`, 화면은 "전월 같은 기간").
+  - `StatTile`의 `delta`는 기준이 0이면 `비율 없음`, 없으면 `비교 불가`라고 적는다. 이건 버그가 아니라 설계된 거절이다.
+  - 백엔드 전체 `ruff check backend/`는 손대지 않은 파일에서 140건이 난다. **바꾼 파일만** 검사한다(CI 2단계는 자체 경로를 쓴다).
+- **재현**: worktree에서 `npm --prefix frontend ci`, `uv run --project backend pytest backend/tests/test_clock_months.py backend/tests/test_qms.py -q`, `TEST_DB=factory_studio_ci_kpi2_test bash tools/ci_local.sh`. 브라우저는 worktree API를 8011, vite를 `FS_SMOKE_API_PORT=8011 ... --port 5176`.
+
 ## 2026-12-28 TMS-1f — 조달 운송·운임·정산 (다음: TMS-1g 현황·지표·시드·배포)
 
 - **브랜치**: `tms-1f` (main `c6e5d947` 기준). **담당**: Claude Code. **마이그레이션 0건·시드 변경 없음.**

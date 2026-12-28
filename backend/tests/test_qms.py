@@ -685,3 +685,20 @@ def test_seed_demo_flow(seeded):
         )
     )
     assert released["status"] == "released"
+
+
+def test_dashboard_previous_month_is_the_month_before(qms):
+    """전월 블록은 바로 앞 달을 가리키고, 그 달을 직접 조회한 검사 수와 맞는다."""
+    client = qms[0]
+    data = _ok(client.get(f"{Q}/dashboard", params={"month": "2026-09"}))
+    assert data["previous"]["month"] == "2026-08"
+    if data["previous"]["samePeriod"]:
+        pytest.skip("조회 월이 진행 중이라 같은 기간 비교다")
+    whole = _ok(client.get(f"{Q}/dashboard", params={"month": "2026-08"}))
+    assert data["previous"]["inspected"] == whole["inspected"]
+
+
+def test_dashboard_previous_month_crosses_the_year(qms):
+    client = qms[0]
+    data = _ok(client.get(f"{Q}/dashboard", params={"month": "2026-01"}))
+    assert data["previous"]["month"] == "2025-12"
