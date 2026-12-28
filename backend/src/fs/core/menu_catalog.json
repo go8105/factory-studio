@@ -1195,6 +1195,12 @@
       "title": "운송관리",
       "screens": [
         {
+          "path": "board",
+          "id": "R-01",
+          "label": "배송 현황판",
+          "group": "현황"
+        },
+        {
           "path": "dispatch-candidates",
           "id": "R-02",
           "label": "배차 대상",
@@ -1265,6 +1271,12 @@
           "id": "R-13",
           "label": "운임표",
           "group": "기준정보"
+        },
+        {
+          "path": "metrics",
+          "id": "R-14",
+          "label": "운송 지표",
+          "group": "현황"
         }
       ]
     },

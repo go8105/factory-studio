@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 # 시드 행을 더했으면 **반드시 올린다.** 배포는 이 문자열이 달라질 때만 운영 템플릿을 다시
 # 만든다 — ERP-1e~1i가 이것을 올리지 않아 코드만 나가고 전표·자금·자산 시드는 운영에 없었다.
-SEED_VERSION = "sv-20261225-tms1d"  # TMS-1d: 완제품 단위 중량(적재율의 유일한 원천)
+SEED_VERSION = "sv-20261228-tms1g"  # TMS-1g: TMS 시드(기준정보·운행 셋·운행 비용)
 SEOUL = ZoneInfo("Asia/Seoul")
 CODEBOOK_PATH = Path(__file__).with_name("codebook.json")
 

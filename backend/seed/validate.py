@@ -168,6 +168,15 @@ EXPECTED_COUNTS = {
     "pop.operator": 3,
     "pop.session": 2,
     "pop.call": 2,
+    "tms.zone": 3,
+    "tms.carrier": 2,
+    "tms.delivery_point": 4,
+    "tms.vehicle": 3,
+    "tms.driver": 3,
+    "tms.freight_rate": 6,
+    "tms.dispatch": 3,
+    "tms.dispatch_stop": 3,
+    "tms.dispatch_charge": 5,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
 # 행 수가 기준일에 따라 달라지는 표(달의 길이·기준일까지의 날짜). V-HR에서 규칙으로 본다.
@@ -192,11 +201,12 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16420 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16452 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")
     # FS-025c: BEMS +4,218. FS-028a: spc 모듈 행 +1. FS-026: WMS 예시 +22. FS-028c: SPC +2,752. FS-030a: gw 모듈 행 +1. FS-029a: cmms 모듈 행 +1(업무 시드는 각 c 단계).
+    # DSN-23 1g: TMS 예시 +33(기준정보 21 · 운행 3 · 방문 3 · 비용 5 — 정산서는 넣지 않는다).
     validate_gw(connection, workspace_id, generation_id)
     results["V-GW"] = (
         "GW 19개 표: 사건 JSON·알림 대상·채팅 순번/읽음·댓글 이력·종일 일정 검증"

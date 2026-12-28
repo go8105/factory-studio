@@ -58,6 +58,12 @@ export const solutions = [
     to: "/pop",
   },
   {
+    key: "tms",
+    name: "운송관리",
+    description: "배차·상차에서 배송 결과, 운임과 정산까지",
+    to: "/tms",
+  },
+  {
     key: "gw",
     name: "그룹웨어",
     description: "기안·순차 결재에서 게시·정정 기록까지",
@@ -189,6 +195,14 @@ function AppIcon({ kind }: { kind: (typeof solutions)[number]["key"] }) {
           <rect x="26" y="24" width="4" height="4" fill="#a0a6af" />
           <rect x="18" y="32" width="4" height="4" fill="#a0a6af" />
           <rect x="26" y="32" width="4" height="4" fill="#c86f4a" />
+        </>
+      ) : kind === "tms" ? (
+        <>
+          <path d="M4 14h22v16H4z" fill="#5d6f7e" />
+          <path d="M26 20h8l6 6v4H26z" fill="#a69574" />
+          <circle cx="13" cy="33" r="4" fill="#3b4451" />
+          <circle cx="32" cy="33" r="4" fill="#3b4451" />
+          <path d="M8 19h12v3H8z" fill="var(--surface)" opacity=".8" />
         </>
       ) : kind === "wms" ? (
         <>
