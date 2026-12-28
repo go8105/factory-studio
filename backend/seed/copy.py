@@ -855,6 +855,10 @@ def _column_expression(table_name: str, column: str, type_name: str) -> str:
         ("wms.inbound_notice", "notice_no"),
         ("hr.appointment", "appointment_no"),
         ("hr.leave_request", "request_no"),
+        ("tms.dispatch", "dispatch_no"),
+        # 방문이 쥔 입고 예정 번호는 WMS 쪽 번호의 스냅샷이다 — 같이 옮기지 않으면
+        # 게스트 공간에서 W-08과 이어지지 않는다(FK가 아니라 코드 문자열이다).
+        ("tms.dispatch_stop", "inbound_notice_no"),
     }:
         # QI-/QH-/WD-/AP-/LV-YYYYMMDD-NNN: 번호 속 날짜도 같은 일수만큼 옮긴다.
         return (

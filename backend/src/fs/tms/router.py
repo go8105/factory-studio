@@ -1,5 +1,5 @@
 """TMS API (DSN-23). 기준정보(R-10~R-13) · 배차(R-02~R-04) · 배송(R-06·R-07)
-· 조달 운송(R-05) · 운행 비용(R-08) · 운송사 정산(R-09).
+· 조달 운송(R-05) · 운행 비용(R-08) · 운송사 정산(R-09) · 현황판(R-01) · 지표(R-14).
 
 기준정보 여섯은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
 배차는 `fs.tms.dispatch`, 배송 실행은 `fs.tms.delivery`, 조달 운송은 `fs.tms.procurement`,
@@ -19,7 +19,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.tms import cost, delivery, dispatch, masters, procurement
+from fs.tms import board, cost, delivery, dispatch, masters, procurement
 from fs.tms.schema import (
     CarrierCreate,
     CarrierUpdate,
@@ -410,3 +410,18 @@ def post_settlement_cancel(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": cost.cancel_settlement(context, no, payload.reason, key)}
+
+
+# ── 현황판·지표 (R-01·R-14) ──────────────────────────────────────────────────
+
+
+@router.get("/board")
+def get_board(context: Auth, on: date | None = None):
+    """R-01 배송 현황판. 고른 날(기본 오늘)의 배차·방문 상태."""
+    return {"data": board.board(context, on)}
+
+
+@router.get("/metrics")
+def get_metrics(month: str, context: Auth):
+    """R-14 운송 지표. 원천이 꺼져 있으면 0이 아니라 null이다."""
+    return {"data": board.metrics(context, month)}

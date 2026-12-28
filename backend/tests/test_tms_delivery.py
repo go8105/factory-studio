@@ -9,6 +9,10 @@ from uuid import uuid4
 
 import pytest
 
+# TMS 시드(1g)는 이 검사들이 직접 깐 기준정보와 겹친다. 여기서는 빈 TMS로 시작한다.
+SEEDS = ("erp", "wms", "mes")
+EMPTY_MODULES = ("tms",)
+
 BASE = "/api/v1/tms"
 ERP = "/api/v1/erp"
 

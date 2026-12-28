@@ -1,3 +1,16 @@
+## 2026-12-28 TMS-1g — 현황판·지표·시드 (다음: 운영 배포 — 사용자 확인 대기)
+
+- **브랜치**: `tms-1g` (main `0f5e17af` 기준). **담당**: Claude Code. **마이그레이션 0건 · 시드 +32행 · `SEED_VERSION` → `sv-20261228-tms1g`.**
+- **끝난 것**: `fs/tms/board.py`(R-01 현황판·R-14 지표) · `backend/seed/tms.py`(32행) · `seed/copy.py` 번호 치환 둘 · 런처 타일과 `content/systems.json`의 tms를 운영으로 · 도움말 2편. 메뉴 217 → **219**, 솔루션 11 → **12**. **TMS 14화면 전부 완료.** 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **운영 배포**. `bash tools/deploy.sh`가 `SEED_VERSION` 차이를 보고 **운영 템플릿을 다시 만든다**(기존 게스트 공간은 그대로, 새 게스트부터 새 시드). 사용자 확인 뒤에 돌린다. 그 뒤 운영 브라우저로 런처 타일과 R-01을 확인한다.
+- **주의**:
+  - **코드 문자열 스냅샷은 복사 치환 목록에 넣어야 한다.** `tms.dispatch_stop.inbound_notice_no`와 `tms.dispatch.dispatch_no`가 `seed/copy.py`에 들어 있다. 새로 번호를 쥐는 칸을 더하면 같이 넣을 것 — 안 넣으면 게스트 공간에서만 조용히 어긋난다.
+  - **TMS 검사 다섯은 빈 TMS로 시작한다**(`SEEDS = ("erp","wms","mes")` + `EMPTY_MODULES = ("tms",)`). 1b~1f 검사가 직접 기준정보를 깔기 때문이다. 새 TMS 검사를 쓸 때 시드를 읽을지 비울지 먼저 정할 것.
+  - **시드 행 수 상수가 세 곳**이다: `seed/validate.py` 1곳, `tests/test_seed.py` 2곳(템플릿 `fixed`는 휴일 16을 포함, 복사본 `fixed_copy`는 거기서 core 2행이 빠진다). 하나만 고치면 나머지가 터진다.
+  - **지표의 '모름'은 셋이다**: 원천 꺼짐 · 잴 것 없음 · 그 달 운행 없음. 0%로 합치지 말 것.
+  - **로컬 개발 DB는 새 템플릿을 받았다**(workspace 394 / generation 404, `sv-20261228-tms1g`). 기존 게스트 공간은 **내 공간 → 예시 데이터 초기화**를 해야 TMS 시드를 받는다.
+  - 로컬 병렬 CI 3단계는 여전히 불안정하다. 재실행 전에 `<이름>_gw0~3_test` 워커 DB를 지운다. dev 서버를 켜 둔 채로 돌리면 두 배 넘게 느려진다.
+- **재현**: `TEST_DB=fs_<새이름>_ci_test bash tools/ci_local.sh`. 현황판·지표만 보려면 `TEST_DATABASE_URL=<base>/<그 DB> uv run --project backend pytest -q backend/tests/test_tms_board.py`, 화면은 `npm --prefix frontend test -- --maxWorkers=1 src/tms/`. 시드는 `DATABASE_URL=<그 DB> PYTHONPATH=backend uv run --project backend python -m seed.cli template --date <오늘>` 뒤 `... validate --workspace 1 --generation 1`.
 ## 2026-12-28 UI-REDESIGN-05 — KPI 비교 나머지 솔루션 (다음: 시드 폭 또는 LOT 계보 그래프)
 
 - **브랜치**: `ui-kpi-rest` (origin/main `0f5e17af` 기준). **담당**: Claude Code. **DB·마이그레이션 변경 없음.**

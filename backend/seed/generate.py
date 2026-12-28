@@ -30,6 +30,7 @@ from fs.erp.tax import NO_BUSINESS_NO
 from seed.hr import seed_hr
 from seed.gw import seed_gw
 from seed.pop import seed_pop
+from seed.tms import seed_tms
 
 Row = dict[str, Any]
 
@@ -189,6 +190,7 @@ class SeedWriter:
             "gw",
             "cmms",
             "pop",
+            "tms",
         ):
             self.metadata.reflect(connection, schema=schema)
         self.counts: dict[str, int] = defaultdict(int)
@@ -312,6 +314,7 @@ def create_template(
     )
     seed_gw(writer)
     seed_pop(writer)
+    seed_tms(writer)
     normalize_created_at(connection, workspace_id, generation_id, seed_date)
     return workspace_id, generation_id, dict(writer.counts)
 

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-# TMS 시드는 1g에 생긴다. 지연 복사가 끼어들지 않게 '복사 끝'으로 표시한다.
+# TMS 시드(1g)는 이 검사가 직접 깐 기준정보와 겹친다. 빈 TMS로 시작한다.
 SEEDS = ()
 EMPTY_MODULES = ("tms",)
 

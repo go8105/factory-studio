@@ -14,6 +14,10 @@ from fs.tms import interface as tms
 from fs.wms import interface as wms
 from sqlalchemy import text
 
+# TMS 시드(1g)는 이 검사가 직접 깐 기준정보·운행과 겹친다. 빈 TMS로 시작한다.
+SEEDS = ("erp", "wms", "mes")
+EMPTY_MODULES = ("tms",)
+
 MONTH = "2026-12"
 RUN_ON = date(2026, 12, 20)
 # 운행일 한국 시간 낮. 정시 판정이 한국 날짜 기준이라 UTC로 적어도 같은 날이어야 한다.
