@@ -194,8 +194,13 @@ def list_candidates(context: Auth):
 
 
 @router.get("/dispatches")
-def list_dispatches(context: Auth, on: date | None = None, status: str | None = None):
-    return {"data": dispatch.dispatches(context, on, status)}
+def list_dispatches(
+    context: Auth,
+    on: date | None = None,
+    status: str | None = None,
+    direction: str | None = None,
+):
+    return {"data": dispatch.dispatches(context, on, status, direction)}
 
 
 @router.get("/dispatches/{no}")

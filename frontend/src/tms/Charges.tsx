@@ -161,20 +161,15 @@ function Detail({ no, onChanged }: { no: string; onChanged: () => void }) {
 
 export function Charges() {
   const [open, setOpen] = useState<string>();
+  // 방향을 주지 않으면 출하·조달이 함께 온다 — 비용은 둘 다 적는다.
   const list = useGet<Dispatch[]>("/dispatches?status=COMPLETED");
-  const inbound = useGet<Dispatch[]>("/inbound-dispatches");
   if (moduleOff(list.error))
     return (
       <EmptyState reason={MODULE_OFF} to="/workspace" action="내 공간으로" />
     );
   if (list.error) return <ErrorNotice error={list.error} />;
   if (!list.data) return <Loading />;
-  // 조달 목록은 상태를 거르지 않으므로 여기서 완료만 남긴다.
-  const done = (inbound.data ?? []).filter((d) => d.status === "COMPLETED");
-  const rows = [...list.data, ...done]
-    .filter((d) => d.direction === "OUTBOUND" || d.status === "COMPLETED")
-    .map((d) => ({ ...d, id: d.dispatchNo }))
-    .sort((a, b) => (a.dispatchNo < b.dispatchNo ? 1 : -1));
+  const rows = list.data.map((d) => ({ ...d, id: d.dispatchNo }));
   const columns: Column<(typeof rows)[number]>[] = [
     { key: "id", label: "배차" },
     { key: "dispatchOn", label: "운행일" },

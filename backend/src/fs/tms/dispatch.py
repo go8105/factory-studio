@@ -201,9 +201,16 @@ def _present(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def dispatches(
-    context: AuthContext, on: date | None = None, status: str | None = None
+    context: AuthContext,
+    on: date | None = None,
+    status: str | None = None,
+    direction: str | None = None,
 ) -> list[dict[str, Any]]:
-    """R-04 배차 목록. 운행일 내림차순, 같은 날은 배차 번호 순."""
+    """배차 목록. 운행일 내림차순, 같은 날은 배차 번호 순.
+
+    방향을 주지 않으면 출하·조달을 다 준다 — R-08 운행 비용이 그렇게 읽는다.
+    R-04는 출하만 본다(조달은 R-05가 가진다).
+    """
     where = ""
     params: dict[str, Any] = {}
     if on is not None:
@@ -212,6 +219,9 @@ def dispatches(
     if status is not None:
         where += " AND d.status=:status"
         params["status"] = status
+    if direction is not None:
+        where += " AND d.direction=:direction"
+        params["direction"] = direction
     with read() as connection:
         scoped = read_scope(connection, context, MODULE)
         rows = connection.execute(
