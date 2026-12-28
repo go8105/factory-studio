@@ -30,6 +30,7 @@ import {
   type Inbound,
   type NoticeKind,
   type Page,
+  type TransportArrivals,
 } from "./operations";
 import "./Operations.css";
 
@@ -54,6 +55,11 @@ export function Inbounds() {
   const list = useWmsQuery<Page<Inbound>>(`/inbound-notices?${query}`);
   const houses = useWmsQuery<Warehouse[]>("/warehouses");
   const items = useWmsQuery<Item[]>("/items");
+  // TMS 조달 운행이 공장에 들어온 시각(DSN-23 Q6). WMS는 읽기만 하고 수동 입력은 그대로 둔다.
+  const arrivals = useWmsQuery<TransportArrivals>("/transport-arrivals");
+  const byNotice = new Map(
+    (arrivals.data?.rows ?? []).map((a) => [a.inboundNoticeNo, a]),
+  );
   const open = params.get("open");
   const detail = useWmsQuery<Inbound>(
     open && open !== "new" ? `/inbound-notices/${open}` : null,
@@ -160,7 +166,25 @@ export function Inbounds() {
               ),
             },
             { key: "expectedOn", label: "예정일" },
-            { key: "vehicleNo", label: "차량" },
+            {
+              key: "vehicleNo",
+              label: "차량",
+              render: (r) => {
+                const tms = byNotice.get(r.noticeNo);
+                if (tms) return `${tms.vehicleNo} · ${tms.dispatchNo}`;
+                // TMS가 꺼져 있으면 '차를 모르는' 것이지 '차가 없는' 것이 아니다.
+                return r.vehicleNo ?? (arrivals.data?.sourceOff ? "모름" : "—");
+              },
+            },
+            {
+              key: "arrivedAt",
+              label: "도착",
+              render: (r) => {
+                const tms = byNotice.get(r.noticeNo);
+                const at = tms?.arrivedAt ?? r.arrivedAt;
+                return at ? time(at) : "—";
+              },
+            },
             {
               key: "status",
               label: "상태",

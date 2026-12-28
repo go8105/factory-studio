@@ -7,8 +7,8 @@ POP의 K 패턴을 그대로 쓴다 — 코드를 넣으면 그 사람의 운행
   도착 시각은 F22가 필수로 둔 값이라 건너뛰지 않는다.
 - **인수에는 받은 사람 이름이, 실패에는 사유가 있어야 한다.** 부분 인수는 메모까지 —
   무엇이 덜 갔는지 적지 않으면 ERP가 반품을 만들 근거가 없다(F24).
-- 갈 곳이 더 없으면 **운행이 저절로 완료**된다. 상차가 다 끝나면 배차가 LOADED가 되는 것과
-  같다 — 기사에게 단추를 하나 더 누르게 하지 않는다.
+- 갈 곳이 더 없으면 **운행이 저절로 완료**되고, 그 자리에서 운임 줄이 생긴다(F31). 상차가 다
+  끝나면 배차가 LOADED가 되는 것과 같다 — 기사에게 단추를 하나 더 누르게 하지 않는다.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from fs.common.auth import AuthContext
 from fs.common.engine import action, read
 from fs.common.master import present
 from fs.common.scope import read_scope
+from fs.tms import cost
 from fs.tms.dispatch import _DISPATCH_SQL, _STOPS_SQL, _header, _now, _present
 from fs.tms.service import _S, MODULE, _conflict, _invalid, _missing, _row, _scope
 
@@ -160,6 +161,8 @@ def finish(
                 ),
                 {**_scope(scoped), "id": head["id"], "at": now},
             )
+            # 운임은 운행이 끝난 자리에서 생긴다(F31). 운임표가 없으면 아무 줄도 안 만든다.
+            cost.make_freight(connection, scoped, head["id"])
         return _present(_header(connection, scoped, no)), "dispatch", head["id"]
 
     return action(

@@ -149,3 +149,35 @@ class StopFinish(ApiModel):
         None, alias="failReason"
     )
     note: str | None = Field(None, max_length=300)
+
+
+class PickupPlan(ApiModel):
+    """조달 방문 (R-05). 발주·입고 예정 중 하나는 있어야 한다(CHECK c2254)."""
+
+    pickup_point_code: Code = Field(alias="pickupPointCode")
+    po_no: str | None = Field(None, alias="poNo", max_length=40)
+    inbound_notice_no: str | None = Field(None, alias="inboundNoticeNo", max_length=40)
+
+
+class InboundPlan(ApiModel):
+    dispatch_on: date = Field(alias="dispatchOn")
+    vehicle_id: int = Field(alias="vehicleId")
+    driver_id: int = Field(alias="driverId")
+    stops: list[PickupPlan] = Field(min_length=1, max_length=30)
+
+
+class ChargeCreate(ApiModel):
+    """사람이 적는 비용 (R-08). 운임(BASE·EXTRA_STOP)은 운행 완료가 만든다."""
+
+    kind: Literal["WAITING", "TOLL", "FUEL", "OTHER"]
+    amount: str = Field(pattern=MONEY)
+    note: str | None = Field(None, max_length=300)
+
+
+class SettlementCreate(ApiModel):
+    carrier_id: int = Field(alias="carrierId")
+    settle_month: str = Field(alias="settleMonth", pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+class SettlementCancel(ApiModel):
+    reason: str = Field(min_length=1, max_length=300)

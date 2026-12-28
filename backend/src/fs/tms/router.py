@@ -1,7 +1,9 @@
-"""TMS API (DSN-23). 1c 기준정보 여섯(R-10~R-13) + 1d 배차(R-02~R-04) + 1e 배송(R-06·R-07).
+"""TMS API (DSN-23). 기준정보(R-10~R-13) · 배차(R-02~R-04) · 배송(R-06·R-07)
+· 조달 운송(R-05) · 운행 비용(R-08) · 운송사 정산(R-09).
 
 기준정보 여섯은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
-배차는 `fs.tms.dispatch`, 배송 실행(1e)은 `fs.tms.delivery`가 규칙을 갖는다. 운임은 1f에 붙는다.
+배차는 `fs.tms.dispatch`, 배송 실행은 `fs.tms.delivery`, 조달 운송은 `fs.tms.procurement`,
+운임·정산은 `fs.tms.cost`가 규칙을 갖는다.
 """
 
 # 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
@@ -17,18 +19,22 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.tms import delivery, dispatch, masters
+from fs.tms import cost, delivery, dispatch, masters, procurement
 from fs.tms.schema import (
     CarrierCreate,
     CarrierUpdate,
+    ChargeCreate,
     DispatchCancel,
     DispatchPlan,
     DriverCreate,
     DriverUpdate,
+    InboundPlan,
     PointCreate,
     PointUpdate,
     RateCreate,
     RateUpdate,
+    SettlementCancel,
+    SettlementCreate,
     StopFinish,
     VehicleCreate,
     VehicleUpdate,
@@ -276,3 +282,126 @@ def post_stop_finished(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": delivery.finish(context, no, seq, payload.model_dump(), key)}
+
+
+# ── 조달 운송 (R-05) ─────────────────────────────────────────────────────────
+
+
+@router.get("/inbound-candidates")
+def list_inbound_candidates(context: Auth):
+    """R-05 조달 대상 — 확정 발주와 아직 도착하지 않은 입고 예정."""
+    return {"data": procurement.candidates(context)}
+
+
+@router.get("/inbound-dispatches")
+def list_inbound_dispatches(context: Auth):
+    return {"data": procurement.dispatches(context)}
+
+
+@router.post("/inbound-dispatches", status_code=201)
+def post_inbound_dispatch(
+    payload: InboundPlan,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": procurement.plan(context, payload.model_dump(), key)}
+
+
+@router.post("/dispatches/{no}/arrive-at-plant")
+def post_plant_arrival(
+    no: str,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    """공장 게이트 도착 = 운행 완료. WMS가 이 시각을 입고 예정의 도착으로 읽는다(Q6)."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": procurement.arrive_at_plant(context, no, key)}
+
+
+# ── 운행 비용 (R-08) ─────────────────────────────────────────────────────────
+
+
+@router.get("/dispatches/{no}/charges")
+def list_charges(no: str, context: Auth):
+    return {"data": cost.charges(context, no)}
+
+
+@router.post("/dispatches/{no}/charges", status_code=201)
+def post_charge(
+    no: str,
+    payload: ChargeCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.add_charge(context, no, payload.model_dump(), key)}
+
+
+@router.delete("/dispatches/{no}/charges/{row_id}", status_code=204)
+def delete_charge(
+    no: str,
+    row_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    cost.delete_charge(context, no, row_id, key)
+    return Response(status_code=204)
+
+
+# ── 운송사 정산 (R-09) ───────────────────────────────────────────────────────
+
+
+@router.get("/settlements")
+def list_settlements(context: Auth, month: str | None = None):
+    return {"data": cost.settlements(context, month)}
+
+
+@router.get("/settlement-targets")
+def list_settle_targets(carrier: int, month: str, context: Auth):
+    """미리보기 — 그 달 그 운송사의 완료 배차와 비용 합."""
+    return {"data": cost.settle_targets(context, carrier, month)}
+
+
+@router.get("/settlements/{no}")
+def get_settlement(no: str, context: Auth):
+    return {"data": cost.settlement(context, no)}
+
+
+@router.post("/settlements", status_code=201)
+def post_settlement(
+    payload: SettlementCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.create_settlement(context, payload.model_dump(), key)}
+
+
+@router.post("/settlements/{no}/confirm")
+def post_settlement_confirm(
+    no: str,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.confirm_settlement(context, no, key)}
+
+
+@router.post("/settlements/{no}/cancel")
+def post_settlement_cancel(
+    no: str,
+    payload: SettlementCancel,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.cancel_settlement(context, no, payload.reason, key)}

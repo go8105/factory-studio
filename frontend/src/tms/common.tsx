@@ -245,3 +245,119 @@ export type Dispatch = {
 export const weight = (value: string) =>
   `${Number(value).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}kg`;
 export const today = () => new Date().toLocaleDateString("sv-SE");
+
+// ── 조달·운임·정산 (R-05·R-08·R-09) ──────────────────────────────────────────
+
+export type PoLine = {
+  lineNo: number;
+  itemCode: string;
+  itemName: string;
+  quantity: string;
+  unit: string;
+};
+export type InboundOrder = {
+  poNo: string;
+  partnerCode: string;
+  partnerName: string;
+  dueOn: string | null;
+  lines: PoLine[];
+  dispatchNo: string | null;
+  pickupPointCode: string | null;
+  pickupPointName: string | null;
+};
+export type InboundNotice = {
+  noticeNo: string;
+  expectedOn: string | null;
+  partnerRef: string | null;
+  vehicleNo: string | null;
+  lines: {
+    lineNo: number;
+    itemCode: string;
+    itemName: string;
+    expectedQty: string;
+    unit: string;
+  }[];
+  dispatchNo: string | null;
+};
+export type InboundCandidates = {
+  sourceOff: string | null;
+  /** WMS가 꺼져 있으면 거짓 — 입고 예정이 '없다'가 아니라 '모른다'. */
+  noticesKnown: boolean;
+  orders: InboundOrder[];
+  notices: InboundNotice[];
+};
+
+export type ChargeKind =
+  "BASE" | "EXTRA_STOP" | "WAITING" | "TOLL" | "FUEL" | "OTHER";
+export const CHARGE_LABEL: Record<ChargeKind, string> = {
+  BASE: "기본 운임",
+  EXTRA_STOP: "경유지",
+  WAITING: "대기",
+  TOLL: "통행료",
+  FUEL: "유류비",
+  OTHER: "기타",
+};
+/** 사람이 적는 비용. 운임 둘은 운행 완료가 만든다. */
+export const MANUAL_KINDS: ChargeKind[] = ["WAITING", "TOLL", "FUEL", "OTHER"];
+
+export type Charge = {
+  id: number;
+  kind: ChargeKind;
+  amount: string;
+  currency: string;
+  note: string | null;
+};
+export type Charges = {
+  dispatchNo: string;
+  status: DispatchStatus;
+  ownership: Ownership;
+  rows: Charge[];
+  totalAmount: string;
+  currency: string;
+  settlementNo: string | null;
+  /** 확정된 정산에 들어갔으면 참 — 더 고치지 않는다. */
+  locked: boolean;
+};
+
+export type SettlementStatus = "draft" | "confirmed" | "cancelled";
+export const SETTLEMENT_LABEL: Record<SettlementStatus, string> = {
+  draft: "작성 중",
+  confirmed: "확정",
+  cancelled: "취소",
+};
+export const SETTLEMENT_TONE: Record<
+  SettlementStatus,
+  "normal" | "warning" | "issue"
+> = { draft: "warning", confirmed: "normal", cancelled: "issue" };
+
+export type SettledDispatch = {
+  dispatchNo: string;
+  dispatchOn: string;
+  direction: "OUTBOUND" | "INBOUND";
+  amount: string;
+};
+export type Settlement = {
+  settlementNo: string;
+  settleMonth: string;
+  totalAmount: string;
+  currency: string;
+  status: SettlementStatus;
+  confirmedAt: string | null;
+  cancelReason: string | null;
+  carrierCode: string;
+  carrierName: string;
+  erpPartnerCode: string | null;
+  dispatchCount: number;
+  dispatches?: SettledDispatch[];
+};
+export type SettleTargets = {
+  month: string;
+  rows: SettledDispatch[];
+  totalAmount: string;
+  currency: string;
+};
+
+export const DIRECTION_LABEL = { OUTBOUND: "출하", INBOUND: "조달" } as const;
+/** 이번 달 'YYYY-MM'. 정산 화면의 기본값이다. */
+export const thisMonth = () =>
+  new Date().toLocaleDateString("sv-SE").slice(0, 7);

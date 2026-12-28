@@ -17,6 +17,7 @@ from sqlalchemy import text
 from fs.common.idempotency import request_digest
 from fs.common.scope import read_scope
 from fs.erp import interface as erp
+from fs.tms import interface as tms
 from fs.wms import service as base
 
 S = base._S
@@ -187,6 +188,22 @@ def get_notice(context, id):
 
 
 NOTICE_KINDS = {"PURCHASE", "PO", "SALES_RETURN", "SUBCONTRACT"}
+
+
+def transport_arrivals(context):
+    """W-08 조달 차량 도착 — TMS 조달 운행이 공장 게이트에 들어온 시각 (DSN-23 Q6).
+
+    **WMS는 차량·도착을 그대로 쥔다.** TMS가 읽어 채워 주는 것이 아니라, WMS가 TMS를 읽어
+    "이 입고 예정은 저 차가 싣고 온다"를 보여 줄 뿐이다. 수동 입력은 그대로 남는다.
+    TMS가 꺼져 있으면 `sourceOff`가 'tms'다 — 아직 아무 차도 안 왔다는 뜻이 아니다.
+    """
+    with base._read() as c:
+        scoped = read_scope(c, context, base.MODULE)
+        rows = tms.inbound_arrivals(c, scoped)
+        if rows is None:
+            return {"sourceOff": "tms", "rows": []}
+        return {"sourceOff": None, "rows": rows}
+
 
 
 def list_notices(
