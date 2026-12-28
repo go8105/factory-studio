@@ -1213,6 +1213,12 @@
           "group": "배차"
         },
         {
+          "path": "inbound-dispatches",
+          "id": "R-05",
+          "label": "조달 운송",
+          "group": "배차"
+        },
+        {
           "path": "my-deliveries",
           "id": "R-06",
           "label": "기사: 내 배송",
@@ -1223,6 +1229,18 @@
           "id": "R-07",
           "label": "기사: 도착·인수·실패",
           "group": "배송"
+        },
+        {
+          "path": "charges",
+          "id": "R-08",
+          "label": "운행 비용",
+          "group": "운임·정산"
+        },
+        {
+          "path": "settlements",
+          "id": "R-09",
+          "label": "운송사 정산",
+          "group": "운임·정산"
         },
         {
           "path": "vehicles",

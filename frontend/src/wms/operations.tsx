@@ -226,3 +226,16 @@ export function OperationError({
     </>
   );
 }
+
+/** TMS 조달 운행의 공장 도착 (DSN-23 Q6). TMS가 꺼져 있으면 sourceOff가 'tms'다. */
+export type TransportArrival = {
+  inboundNoticeNo: string;
+  poNo: string | null;
+  dispatchNo: string;
+  vehicleNo: string;
+  arrivedAt: string;
+};
+export type TransportArrivals = {
+  sourceOff: string | null;
+  rows: TransportArrival[];
+};

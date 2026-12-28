@@ -198,7 +198,10 @@ function DispatchDetail({
 export function Dispatches() {
   const [on, setOn] = useState("");
   const [open, setOpen] = useState<string>();
-  const list = useGet<Dispatch[]>(`/dispatches${on ? `?on=${on}` : ""}`);
+  // 조달 운행은 R-05가 가진다 — 같은 배차가 두 화면에 다른 뜻으로 서지 않게 한다.
+  const list = useGet<Dispatch[]>(
+    `/dispatches?direction=OUTBOUND${on ? `&on=${on}` : ""}`,
+  );
   if (moduleOff(list.error))
     return (
       <EmptyState reason={MODULE_OFF} to="/workspace" action="내 공간으로" />

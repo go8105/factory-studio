@@ -2405,3 +2405,81 @@ it("W-18·19·20 조회 화면은 수불·경고·점유율을 보여 준다", a
   expect(screen.getByText("제한 없음")).toBeVisible();
   expect(screen.getByText(/품목 허용 · LOT 금지/)).toBeVisible();
 });
+
+// DSN-23 Q6 — WMS는 TMS 조달 도착을 읽기만 한다. 수동 입력은 그대로 남는다.
+it("W-08 TMS 조달 운행이 있으면 차량·도착을 그 값으로 보여 준다", async () => {
+  const notice = {
+    id: 101,
+    noticeNo: "IN-20261226-001",
+    noticeKind: "PO" as const,
+    businessKey: "PO-20261226-01",
+    warehouseId: 1,
+    expectedOn: "2026-12-30",
+    vehicleNo: null,
+    partnerRef: "SUP-01",
+    status: "PLANNED" as const,
+    version: 1,
+    arrivedAt: null,
+    inspectedAt: null,
+    reason: null,
+    stockDocumentId: null,
+    lines: [],
+    sourceClaim: null,
+    sourceState: "manual",
+  };
+  mount("/wms/inbounds", {
+    [`GET ${W}/inbound-notices`]: ok({
+      rows: [notice],
+      total: 1,
+      page: 1,
+      pageSize: 50,
+    }),
+    [`GET ${W}/transport-arrivals`]: ok({
+      sourceOff: null,
+      rows: [
+        {
+          inboundNoticeNo: "IN-20261226-001",
+          poNo: "PO-SEED-0001",
+          dispatchNo: "DP-20261226-001",
+          vehicleNo: "합성80가1234",
+          arrivedAt: "2026-12-26T05:00:00+00:00",
+        },
+      ],
+    }),
+  });
+  expect(await screen.findByText("IN-20261226-001")).toBeVisible();
+  expect(screen.getByText("합성80가1234 · DP-20261226-001")).toBeVisible();
+});
+
+it("W-08 TMS를 쓰지 않으면 차량 칸은 '-'가 아니라 '모름'이다", async () => {
+  const notice = {
+    id: 102,
+    noticeNo: "IN-20261226-002",
+    noticeKind: "PO" as const,
+    businessKey: "PO-20261226-02",
+    warehouseId: 1,
+    expectedOn: "2026-12-30",
+    vehicleNo: null,
+    partnerRef: null,
+    status: "PLANNED" as const,
+    version: 1,
+    arrivedAt: null,
+    inspectedAt: null,
+    reason: null,
+    stockDocumentId: null,
+    lines: [],
+    sourceClaim: null,
+    sourceState: "manual",
+  };
+  mount("/wms/inbounds", {
+    [`GET ${W}/inbound-notices`]: ok({
+      rows: [notice],
+      total: 1,
+      page: 1,
+      pageSize: 50,
+    }),
+    [`GET ${W}/transport-arrivals`]: ok({ sourceOff: "tms", rows: [] }),
+  });
+  expect(await screen.findByText("IN-20261226-002")).toBeVisible();
+  expect(screen.getByText("모름")).toBeVisible();
+});

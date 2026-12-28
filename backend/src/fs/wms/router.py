@@ -563,6 +563,12 @@ def list_inbound_notices(
     )
 
 
+@router.get("/transport-arrivals")
+def list_transport_arrivals(context: Auth):
+    """W-08 조달 차량 도착(DSN-23 Q6). TMS가 꺼져 있으면 sourceOff='tms'."""
+    return _data(receiving.transport_arrivals(context))
+
+
 @router.get("/inbound-notices/{row_id}")
 def get_inbound_notice(row_id: int, context: Auth):
     return _data(receiving.get_notice(context, row_id))
