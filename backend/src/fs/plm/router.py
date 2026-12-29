@@ -17,7 +17,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.plm import bom, design, masters
+from fs.plm import bom, change, design, masters
 from fs.plm.schema import (
     BomLineCreate,
     BomLineUpdate,
@@ -27,6 +27,12 @@ from fs.plm.schema import (
     DocumentCreate,
     DocumentLink,
     DocumentUpdate,
+    EcoCreate,
+    EcoItemAdd,
+    EcoMove,
+    EcoUpdate,
+    EcrCreate,
+    EcrReject,
     PartCreate,
     PartUpdate,
     RevisionMove,
@@ -385,3 +391,108 @@ def get_where_used(part_id: int, context: Auth) -> dict:
 @router.get("/bom-compare")
 def get_compare(left: int, right: int, context: Auth) -> dict:
     return {"data": bom.compare(context, left, right)}
+
+
+# ---- 설계 변경 (PD-06 ECR · PD-07 ECO) ----
+@router.get("/ecrs")
+def list_ecrs(context: Auth) -> dict:
+    return {"data": change.ecrs(context)}
+
+
+@router.post("/ecrs", status_code=201)
+def post_ecr(
+    payload: EcrCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.create_ecr(context, payload.model_dump(), key)}
+
+
+@router.post("/ecrs/{ecr_id}/reject")
+def post_ecr_reject(
+    ecr_id: int,
+    payload: EcrReject,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.reject_ecr(context, ecr_id, payload.note, key)}
+
+
+@router.get("/ecos")
+def list_ecos(context: Auth) -> dict:
+    return {"data": change.ecos(context)}
+
+
+@router.get("/ecos/{eco_no}")
+def get_eco(eco_no: str, context: Auth) -> dict:
+    return {"data": change.eco(context, eco_no)}
+
+
+@router.get("/draft-revisions")
+def list_draft_revisions(context: Auth) -> dict:
+    """ECO 대상으로 고를 수 있는 리비전(작업 중·검토 중이고 아직 어느 지시에도 없는 것)."""
+    return {"data": change.draft_revisions(context)}
+
+
+@router.post("/ecos", status_code=201)
+def post_eco(
+    payload: EcoCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.create_eco(context, payload.model_dump(), key)}
+
+
+@router.patch("/ecos/{eco_no}")
+def patch_eco(
+    eco_no: str,
+    payload: EcoUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": change.update_eco(context, eco_no, values, key)}
+
+
+@router.post("/ecos/{eco_no}/items", status_code=201)
+def post_eco_item(
+    eco_no: str,
+    payload: EcoItemAdd,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.add_item(context, eco_no, payload.model_dump(), key)}
+
+
+@router.delete("/ecos/{eco_no}/items/{item_id}")
+def remove_eco_item(
+    eco_no: str,
+    item_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.remove_item(context, eco_no, item_id, key)}
+
+
+@router.post("/ecos/{eco_no}/move")
+def post_eco_move(
+    eco_no: str,
+    payload: EcoMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": change.move_eco(context, eco_no, payload.model_dump(), key)}

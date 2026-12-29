@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from fs.common.auth import AuthContext
+from fs.common.clock import business_today
 from fs.common.errors import ApiError
 from fs.common.master import camel
 
@@ -85,3 +86,18 @@ def next_rev(current: str | None) -> str:
         number, rest = divmod(number - 1, 26)
         letters = chr(65 + rest) + letters
     return letters
+
+
+def next_no(
+    connection: Connection, scoped: AuthContext, table: str, column: str, prefix: str
+) -> str:
+    """`<접두어>-YYYYMMDD-NNN`. 번호도 사람이 적지 않는다 — 중복과 빠짐을 서버가 막는다."""
+    head = f"{prefix}-{business_today():%Y%m%d}-"
+    used = connection.execute(
+        text(
+            f"SELECT {column} FROM {table} WHERE {_S} "
+            f"AND {column} LIKE :prefix ORDER BY {column} DESC LIMIT 1"
+        ),
+        {**_scope(scoped), "prefix": head + "%"},
+    ).scalar_one_or_none()
+    return f"{head}{(int(used[-3:]) + 1) if used else 1:03d}"
