@@ -302,3 +302,105 @@ it("PD-04 비교는 달라진 것만 보여 준다", async () => {
   expect(await screen.findByText("삭제")).toBeVisible();
   expect(screen.getByText("PT-LEAF")).toBeVisible();
 });
+
+// PLM-1e — PD-06 설계 변경 요청 · PD-07 설계 변경 지시.
+const ECR = {
+  id: 50,
+  ecrNo: "ECR-20261229-001",
+  title: "핀 재질 변경",
+  reason: "원가 절감",
+  requestedBy: "설계 가",
+  requestedOn: "2026-12-20",
+  status: "OPEN",
+  decidedAt: null,
+  decisionNote: null,
+  ecoNo: null,
+};
+const eco = (over: Record<string, unknown> = {}) => ({
+  id: 60,
+  ecoNo: "ECO-20261229-001",
+  ecrId: null,
+  ecrNo: null,
+  title: "초판 배포",
+  description: "PBT → PA66",
+  effectiveOn: null,
+  status: "DRAFT",
+  reviewerName: null,
+  approvedAt: null,
+  releasedAt: null,
+  impactNote: null,
+  cancelReason: null,
+  itemCount: 1,
+  ...over,
+});
+const ITEM = {
+  id: 70,
+  partRevisionId: 20,
+  documentRevisionId: null,
+  changeNote: "초판",
+  partNo: "PT-MID",
+  partName: "하위 조립",
+  partRev: "A",
+  partStatus: "WORKING",
+  docNo: null,
+  docTitle: null,
+  docRev: null,
+  docStatus: null,
+};
+
+it("PD-06 수락 단추는 없고 반려만 있다", async () => {
+  mount("/plm/change-requests", { [`GET ${P}/ecrs`]: ok([ECR]) });
+  expect(await screen.findByText("ECR-20261229-001")).toBeVisible();
+  expect(screen.getByRole("button", { name: "반려" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "수락" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "반려" }));
+  const note = await screen.findByLabelText("반려 사유");
+  // 사유를 적기 전에는 누를 수 없다.
+  expect(screen.getAllByRole("button", { name: "반려" })[1]).toBeDisabled();
+  fireEvent.change(note, { target: { value: "이번 분기 보류" } });
+  expect(screen.getAllByRole("button", { name: "반려" })[1]).toBeEnabled();
+});
+
+it("PD-07 승인 전에는 배포 단추가 없다", async () => {
+  mount("/plm/changes", {
+    [`GET ${P}/ecos`]: ok({ rows: [eco()], approvals: {} }),
+    [`GET ${P}/ecrs`]: ok([]),
+    [`GET ${P}/draft-revisions`]: ok([]),
+    [`GET ${P}/ecos/ECO-20261229-001`]: ok({
+      ...eco(),
+      items: [ITEM],
+      impact: { parents: [], workOrders: {}, sourceOff: null },
+      approval: null,
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "대상·영향" }));
+  expect(
+    await screen.findByRole("button", { name: "검토 올리기" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "배포" })).toBeNull();
+});
+
+it("PD-07 MES를 끄면 진행 작업지시는 0건이 아니라 '모름'이다", async () => {
+  mount("/plm/changes", {
+    [`GET ${P}/ecos`]: ok({
+      rows: [eco({ status: "APPROVED" })],
+      approvals: {},
+    }),
+    [`GET ${P}/ecrs`]: ok([]),
+    [`GET ${P}/draft-revisions`]: ok([]),
+    [`GET ${P}/ecos/ECO-20261229-001`]: ok({
+      ...eco({ status: "APPROVED", reviewerName: "검토자 가" }),
+      items: [ITEM],
+      impact: {
+        parents: [{ id: 1, partNo: "PT-TOP", name: "조립품", level: 1 }],
+        workOrders: null,
+        sourceOff: "mes",
+      },
+      approval: null,
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "대상·영향" }));
+  expect(await screen.findByRole("button", { name: "배포" })).toBeVisible();
+  expect(screen.getByText(/MES를 사용하지 않습니다/)).toBeVisible();
+  expect(screen.getByText(/PT-TOP/)).toBeVisible();
+});

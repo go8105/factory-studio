@@ -2,11 +2,13 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { NotFound } from "../shared/components";
 import { Bom } from "./Bom";
+import { Changes } from "./Changes";
 import { Classes } from "./Classes";
 import { Documents } from "./Documents";
 import { ExplodeScreen } from "./Explode";
 import { Parts } from "./Parts";
 import { PlmLayout } from "./PlmLayout";
+import { Requests } from "./Requests";
 
 export default function PlmRoutes() {
   return (
@@ -17,6 +19,8 @@ export default function PlmRoutes() {
         <Route path="bom" element={<Bom />} />
         <Route path="explode" element={<ExplodeScreen />} />
         <Route path="documents" element={<Documents />} />
+        <Route path="change-requests" element={<Requests />} />
+        <Route path="changes" element={<Changes />} />
         <Route path="part-classes" element={<Classes />} />
         <Route path="*" element={<NotFound />} />
       </Route>

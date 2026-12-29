@@ -1310,6 +1310,18 @@
           "group": "설계"
         },
         {
+          "path": "change-requests",
+          "id": "PD-06",
+          "label": "설계 변경 요청",
+          "group": "설계 변경"
+        },
+        {
+          "path": "changes",
+          "id": "PD-07",
+          "label": "설계 변경 지시",
+          "group": "설계 변경"
+        },
+        {
           "path": "part-classes",
           "id": "PD-10",
           "label": "부품 분류",

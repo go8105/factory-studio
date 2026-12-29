@@ -239,3 +239,121 @@ export function PickerBar({
     </div>
   );
 }
+
+// ── 설계 변경 (PD-06·PD-07) ──────────────────────────────────────────────────
+
+export type EcrStatus = "OPEN" | "ACCEPTED" | "REJECTED";
+export const ECR_LABEL: Record<EcrStatus, string> = {
+  OPEN: "열림",
+  ACCEPTED: "수락",
+  REJECTED: "반려",
+};
+export const ECR_TONE: Record<EcrStatus, "normal" | "warning" | "issue"> = {
+  OPEN: "warning",
+  ACCEPTED: "normal",
+  REJECTED: "issue",
+};
+export type Ecr = {
+  id: number;
+  ecrNo: string;
+  title: string;
+  reason: string;
+  requestedBy: string;
+  requestedOn: string;
+  status: EcrStatus;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  ecoNo: string | null;
+};
+
+export type EcoStatus =
+  "DRAFT" | "REVIEW" | "APPROVED" | "RELEASED" | "CANCELLED";
+export const ECO_LABEL: Record<EcoStatus, string> = {
+  DRAFT: "작성 중",
+  REVIEW: "검토",
+  APPROVED: "승인",
+  RELEASED: "배포",
+  CANCELLED: "취소",
+};
+export const ECO_TONE: Record<EcoStatus, "normal" | "warning" | "issue"> = {
+  DRAFT: "warning",
+  REVIEW: "warning",
+  APPROVED: "normal",
+  RELEASED: "normal",
+  CANCELLED: "issue",
+};
+/** 다음으로 갈 수 있는 곳. 배포는 승인 뒤에만 — 되돌리기는 승인 전까지다. */
+export const ECO_NEXT: Record<EcoStatus, { to: EcoStatus; label: string }[]> = {
+  DRAFT: [
+    { to: "REVIEW", label: "검토 올리기" },
+    { to: "CANCELLED", label: "취소" },
+  ],
+  REVIEW: [
+    { to: "APPROVED", label: "승인" },
+    { to: "DRAFT", label: "작성 중으로" },
+    { to: "CANCELLED", label: "취소" },
+  ],
+  APPROVED: [
+    { to: "RELEASED", label: "배포" },
+    { to: "REVIEW", label: "승인 물리기" },
+    { to: "CANCELLED", label: "취소" },
+  ],
+  RELEASED: [],
+  CANCELLED: [],
+};
+export type Eco = {
+  id: number;
+  ecoNo: string;
+  ecrId: number | null;
+  ecrNo: string | null;
+  title: string;
+  description: string;
+  effectiveOn: string | null;
+  status: EcoStatus;
+  reviewerName: string | null;
+  approvedAt: string | null;
+  releasedAt: string | null;
+  impactNote: string | null;
+  cancelReason: string | null;
+  itemCount: number;
+};
+export type EcoItem = {
+  id: number;
+  partRevisionId: number | null;
+  documentRevisionId: number | null;
+  changeNote: string | null;
+  partNo: string | null;
+  partName: string | null;
+  partRev: string | null;
+  partStatus: RevStatus | null;
+  docNo: string | null;
+  docTitle: string | null;
+  docRev: string | null;
+  docStatus: RevStatus | null;
+};
+export type DraftRevision = {
+  id: number;
+  kind: "PART" | "DOCUMENT";
+  code: string;
+  name: string;
+  rev: string;
+  status: RevStatus;
+};
+export type EcoDetail = Eco & {
+  items: EcoItem[];
+  impact: {
+    parents: { id: number; partNo: string; name: string; level: number }[];
+    /** MES가 꺼져 있으면 null이다 — 0건이 아니라 '모름'이다. */
+    workOrders: Record<string, number> | null;
+    sourceOff: string | null;
+  };
+  /** GW 결재 배지. 결재가 없거나 GW가 꺼져 있으면 null이다 — ECO는 그대로 돈다. */
+  approval: { documentNo: string; status: string } | null;
+};
+export type EcoList = {
+  rows: Eco[];
+  approvals: Record<
+    string,
+    { documentNo: string; status: string } | null
+  > | null;
+};
