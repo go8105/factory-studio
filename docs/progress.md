@@ -1,3 +1,42 @@
+# 2026-12-29 PLM-1b — 교차 조회 계약 7종 (DB·화면 변경 없음)
+
+Claude Code. 브랜치 `plm-1b`(main `45540077` 기준). **마이그레이션 0건 · 시드 0행 · 화면 0.**
+`fs/plm/` 패키지가 생겼지만 라우터는 없다 — 소비자는 1c부터다.
+
+## PLM이 제공하는 것 (`fs/plm/interface.py` 신설)
+- **`released_parts(since)`** — 배포 리비전만. 사양 속성(재질·단위 중량·치수·색·표면)은 품목이 아니라 **리비전**에 붙는다. 작업 중·검토 중은 설계가 아직 손대는 중이라 밖으로 안 나간다.
+- **`released_bom(part_no, rev=None)`** — 현재 배포본의 구성과 대체 부품. `rev`를 주면 폐기본도 읽힌다(그 리비전으로 만든 물건을 나중에 따라갈 수 있어야 한다). 모르는 부품이면 None이고 '꺼짐'과는 `enabled()`로 가린다.
+- **`eco_releases(since)`** — 배포한 ECO와 그 대상 리비전. QMS 4M 변경 신고 후보가 된다(Q3).
+- **`monthly_summary(month)`** — EIP 타일. 배포는 **그 달**, 열린 ECR·진행 프로젝트·지난 게이트는 **지금 상태**다.
+
+## PLM이 읽는 것
+- **ERP `standard_costs(item_codes)`** — 설계 원가 롤업(F43). **단가가 없는 품목은 0원이 아니라 키가 없다.** 롤업이 "단가 없음 n건"이라고 말할 수 있어야 한다.
+- **MES `open_work_orders_by_item(item_codes)`** — ECO 영향 분석(F24). 초안·출고·진행 중만 세고 완료·취소는 뺀다. **0건인 품목은 키가 없다.** 조회 시점 스냅샷이고 PLM은 저장하지 않는다.
+- **GW `approvals(document_refs)`** — 이미 있어서 새로 만들지 않았다(ERP 매입 E-11이 쓰던 것).
+
+## `plm_imports()`는 네 곳이 같은 모양으로 답한다
+PD-11 가져가기 현황(F42)이 네 솔루션을 한 표로 보여 주려면 모양이 하나여야 한다.
+
+```
+{kind: "PART"|"BOM"|"ECO", ref: <PLM 쪽 번호>, revision, localCode, localName}
+```
+
+- **ERP·WMS**: 품목뿐(`PART`).
+- **MES만 둘**: 품목(`PART`)과 BOM(`BOM`). BOM 출처는 `mes.bom_version.plm_bom_ref` 한 칸에 `'부품번호:리비전'`으로 들어 있어 interface가 나눠 준다(Q4).
+- **QMS는 품목이 아니라 ECO**: 배포된 설계 변경을 4M 신고로 받는다. 그래서 `revision`은 늘 None이고 `ref`는 ECO 번호다.
+
+## 시드 없는 새 솔루션은 검사에서 열어 줘야 한다
+`module_available()`은 **켜짐 + 활성 세대에 시드가 복사됨**을 함께 본다(W0-1 지연 복사). PLM은 시드가
+0행이라 복사 표시가 없고, 그래서 `plm.enabled()`가 처음에 False였다. 검사 파일에
+`EMPTY_MODULES = ("plm",)`를 넣어 **빈 채로 열어** 해결했다. 시드보다 교차 조회가 먼저 생기는
+솔루션은 1b마다 같은 자리에서 걸린다.
+
+`conftest.PROVIDERS`에 `"plm": ("erp","mes","wms","qms")`를 더했다 — 안 넣으면 받는 쪽 시드가 안 깔린다.
+
+## 검증
+- `backend/tests/test_plm_interfaces.py` **8건** — 꺼짐 None · 배포본만 · 대체 부품 · ECO 배포 · 월 요약 · 단가 없음 · 진행 작업지시 · `plm_imports` 네 곳 모양 일치.
+- 로컬 CI: __CI__
+
 # 2026-12-29 PLM-1a — 제품 생애주기 DB (DB만, 화면 없음)
 
 Claude Code. 브랜치 `plm-1a`(main `56ca9b00` 기준). **W4(설계·영업)의 첫 솔루션.** DSN-24 설계를

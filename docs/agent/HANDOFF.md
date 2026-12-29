@@ -1,3 +1,14 @@
+## 2026-12-29 PLM-1b — 교차 조회 계약 7종 (다음: PLM-1c 품목·문서)
+
+- **브랜치**: `plm-1b` (main `45540077` 기준). **담당**: Claude Code. **DB·시드·화면 변경 없음.**
+- **끝난 것**: `fs/plm/interface.py` 신설(제공 4종) · ERP `standard_costs` · MES `open_work_orders_by_item` · MES·ERP·WMS·QMS `plm_imports` · `conftest.PROVIDERS`에 plm · 검사 8건. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **PLM-1c 품목·문서** — PD-02 설계 품목·리비전(L+DetailPanel wide, 사양·문서·BOM 탭) · PD-05 도면·문서 대장 · PD-10 부품 분류(트리). 여기서 **PLM 솔루션이 개통**된다(`fs/plm/router.py`·`frontend/src/plm/` 신설, 메뉴 219 → 222).
+- **주의**:
+  - **시드 없는 솔루션은 `EMPTY_MODULES`로 열어야 교차 조회가 켜진다.** `module_available()`이 '켜짐 + 시드 복사됨'을 함께 보기 때문이다(W0-1). CRM·SCM·ELB·RWS·EIP도 1b에서 같은 자리에 걸린다.
+  - **`plm_imports()`는 네 곳이 같은 모양**이다 — `{kind, ref, revision, localCode, localName}`. PD-11이 한 표로 보여 주려고 그렇게 했다. 새로 더할 때 모양을 깨지 말 것.
+  - **배포 리비전은 ECO 없이는 못 만든다**(DB CHECK: `RELEASED` ⇔ `released_at`·`eco_id` 둘 다 있음). 검사 데이터를 만들 때 ECO를 먼저 넣어야 한다.
+  - `plm.part_revision`에 **품목당 배포 1건** 부분 유니크가 있다. 새 리비전을 배포할 때 이전 것을 `OBSOLETE`로 먼저 내려야 한다(1e ECO 배포에서).
+
 ## 2026-12-29 PLM-1a — 제품 생애주기 DB (다음: PLM-1b 교차 조회 계약)
 
 - **브랜치**: `plm-1a` (main `56ca9b00` 기준). **담당**: Claude Code. **마이그레이션 `plm1` · 시드 행 변화는 모듈 키 1행뿐 · 화면 없음.**
