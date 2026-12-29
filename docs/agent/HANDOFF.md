@@ -4,7 +4,9 @@
 - **끝난 것**: `fs/common/plm_import.py` · 각 솔루션 `plm_parts.py`(MES·ERP·WMS)·`fs/qms/plm_changes.py` · `fs/plm/overview.py` · PD-01·PD-11 · M-12·M-15·E-16·W-07·Q-12 가져오기 판 · PLM 시드(60행)·`validate_plm` · 런처 타일 · 도움말 2편 + 기존 5편에 절 추가. 자세한 것은 `docs/progress.md` 맨 위. **DSN-24 PLM 11화면이 모두 섰다.**
 - **다음 할 일**: **하루 끝 전체 로컬 CI → main 병합 → 운영 배포**(시드가 바뀌었으므로 배포가 템플릿을 다시 만든다). 그 뒤 남은 솔루션: CRM(DSN-25) → SCM(DSN-26) → ELB(DSN-27) → RWS(DSN-29) → **EIP는 맨 마지막**(11개 솔루션의 `monthly_summary()`를 읽는다).
 - **주의**:
-  - **1b~1g 전체 CI 미실행**이었다. `docs/progress.md`의 `__CI__` 자리표시자가 **여섯 곳**이다.
+  - **전체 CI 통과(2026-12-30)**: pytest 3,169 통과·56 생략, DDL 대조 0(sha `12b8a498`), 프런트 전 단계 통과. `docs/progress.md`의 `__CI__` 여섯 곳을 채웠다.
+  - **시드를 더하면 합계 상수가 네 곳**이다 — `seed/validate.py`의 V1 합계, `tests/test_seed.py`의 템플릿·복사 합계, 그리고 검증 결과 수(`len(results)`). 한 곳씩 드러나 CI를 세 번 돌렸다.
+  - **3단계(pytest)가 붉으면 4·5단계는 아예 돌지 않는다.** GW·CMMS 불안정 테스트가 3단계를 막으므로 마이그레이션 왕복·프런트는 따로 돌려 확인한다.
   - **시드가 바뀌었다.** 운영 배포는 `SEED_VERSION`이 달라야 템플릿을 다시 만든다 — 로컬 개발 DB `factory_studio`는 이미 다시 만들었다(공간 398 / 세대 409).
   - **PLM 검사는 빈 대장에서 시작한다**(`EMPTY_MODULES = ("plm",)`). 시드 상태를 보는 것은 `test_plm_seed.py` 하나뿐이니 시드를 고치면 거기를 함께 고친다.
   - **가져오기는 받는 쪽이 누른다.** PLM은 남의 스키마에 쓰지 않는다. PD-11은 되물어 만들고, 꺼진 솔루션은 '모름'이다.
