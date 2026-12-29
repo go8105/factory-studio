@@ -1,3 +1,10 @@
+## 2026-12-30 운영 배포 — PLM 1a~1g (b405f78)
+
+- **main = origin/main = `b405f78c`**, 운영 폴더 `b405f78`. PLM 1a~1g가 모두 운영에 올라갔다.
+- 시드 템플릿 재생성(`sv-20261229-plm1g`, 공간 9 · 세대 9). 확인 eip 200 · www 200 · DDL 대조 0 · 5xx 0건.
+- 되돌리기: 운영 폴더 `git checkout --detach a1d1317` + `~/fs-backups/20261230-005240-b405f78.dump`.
+- **다음**: 남은 솔루션 CRM(DSN-25) → SCM(DSN-26) → ELB(DSN-27) → RWS(DSN-29) → **EIP 맨 마지막**.
+
 ## 2026-12-29 PLM-1g — 가져오기 고리·현황·시드 (PLM 완료, 다음: 남은 솔루션 넷)
 
 - **브랜치**: `plm-1g` (1b~1f 포함, main 미병합). **담당**: Claude Code. **DB 변경 없음 · 시드 추가**(`SEED_VERSION` → `sv-20261229-plm1g`). 메뉴 228 → **230**.
