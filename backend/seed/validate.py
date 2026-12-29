@@ -177,6 +177,21 @@ EXPECTED_COUNTS = {
     "tms.dispatch": 3,
     "tms.dispatch_stop": 3,
     "tms.dispatch_charge": 5,
+    # PLM — 설계 품목 일곱(여섯은 코드북 품목과 같은 번호, 하나는 PLM 전용 대체품).
+    "plm.part_class": 4,
+    "plm.part": 7,
+    "plm.part_revision": 8,
+    "plm.bom_line": 7,
+    "plm.substitute": 1,
+    "plm.document": 3,
+    "plm.document_revision": 3,
+    "plm.part_document": 2,
+    "plm.ecr": 2,
+    "plm.eco": 2,
+    "plm.eco_item": 10,
+    "plm.project": 1,
+    "plm.gate": 4,
+    "plm.gate_deliverable": 6,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
 # 행 수가 기준일에 따라 달라지는 표(달의 길이·기준일까지의 날짜). V-HR에서 규칙으로 본다.
@@ -201,13 +216,15 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16452 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16512 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")
     # FS-025c: BEMS +4,218. FS-028a: spc 모듈 행 +1. FS-026: WMS 예시 +22. FS-028c: SPC +2,752. FS-030a: gw 모듈 행 +1. FS-029a: cmms 모듈 행 +1(업무 시드는 각 c 단계).
     # DSN-23 1g: TMS 예시 +33(기준정보 21 · 운행 3 · 방문 3 · 비용 5 — 정산서는 넣지 않는다).
+    # DSN-24 1g: PLM 예시 +60(품목 11 · 리비전·구성 16 · 문서 8 · 변경 14 · 개발 11 — 원가는 넣지 않는다).
     validate_gw(connection, workspace_id, generation_id)
+    results["V-PLM"] = validate_plm(connection, workspace_id, generation_id)
     results["V-GW"] = (
         "GW 19개 표: 사건 JSON·알림 대상·채팅 순번/읽음·댓글 이력·종일 일정 검증"
     )
@@ -769,3 +786,53 @@ def validate_gw(connection, workspace_id, generation_id):
     ]
     for index, sql in enumerate(checks, 1):
         _require(_scalar(connection, sql, params) == 0, f"V-GW check {index}")
+
+
+def validate_plm(connection, workspace_id, generation_id):
+    """PLM 시드의 약속 — 배포는 ECO로만, 가져오기는 하나도 해 두지 않는다(DSN-24 1g)."""
+    params = {"w": workspace_id, "g": generation_id}
+    released = _scalar(
+        connection,
+        "SELECT count(*) FROM plm.part_revision WHERE workspace_id=:w "
+        "AND generation_id=:g AND status='RELEASED'",
+        params,
+    )
+    _require(released == 6, f"V-PLM released={released}")
+    _require(
+        _scalar(
+            connection,
+            "SELECT count(*) FROM plm.part_revision WHERE workspace_id=:w "
+            "AND generation_id=:g AND status='RELEASED' AND eco_id IS NULL",
+            params,
+        )
+        == 0,
+        "V-PLM released revision without an ECO",
+    )
+    # 가져오기는 방문자가 직접 누른다. 미리 채워 두면 PD-11에 할 일이 남지 않는다.
+    taken = sum(
+        _scalar(
+            connection,
+            f"SELECT count(*) FROM {table} WHERE workspace_id=:w AND generation_id=:g "
+            f"AND {column} IS NOT NULL",
+            params,
+        )
+        for table, column in (
+            ("mes.item", "plm_part_no"),
+            ("erp.item", "plm_part_no"),
+            ("wms.item", "plm_part_no"),
+            ("mes.bom_version", "plm_bom_ref"),
+            ("qms.change_notice", "plm_eco_no"),
+        )
+    )
+    _require(taken == 0, f"V-PLM pre-imported rows={taken}")
+    # 부품 번호는 다른 솔루션 품목 코드의 원천이다 — 코드북 품목과 번호가 겹쳐야 한다.
+    shared = _scalar(
+        connection,
+        "SELECT count(*) FROM plm.part p JOIN mes.item i "
+        " ON i.workspace_id=p.workspace_id AND i.generation_id=p.generation_id "
+        " AND i.item_code=p.part_no "
+        "WHERE p.workspace_id=:w AND p.generation_id=:g",
+        params,
+    )
+    _require(shared == 6, f"V-PLM shared part numbers={shared}")
+    return f"배포 {released}건(모두 ECO 경유), 가져오기 0건(직접 해 볼 몫)"

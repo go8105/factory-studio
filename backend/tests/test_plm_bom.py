@@ -12,7 +12,9 @@ import pytest
 from sqlalchemy import text
 
 # PLM 시드는 1g에 생긴다. 다른 솔루션을 읽지 않는 화면이라 PLM만 열어 둔다.
-SEEDS = ("plm",)
+SEEDS = ()
+# PLM 시드는 1g에 생겼다. 이 검사는 빈 대장에서 시작한다.
+EMPTY_MODULES = ("plm",)
 
 BASE = "/api/v1/plm"
 RELEASED_AT = datetime(2026, 12, 20, 3, 0, tzinfo=UTC)

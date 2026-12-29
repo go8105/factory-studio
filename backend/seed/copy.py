@@ -865,6 +865,18 @@ def _column_expression(table_name: str, column: str, type_name: str) -> str:
             f'left(src."{column}", 3) || to_char(to_date(substr(src."{column}", 4, 8), \'YYYYMMDD\') '
             f"+ (:target_date - :source_date), 'YYYYMMDD') || substr(src.\"{column}\", 12)"
         )
+    if (table_name, column) in {
+        ("plm.ecr", "ecr_no"),
+        ("plm.eco", "eco_no"),
+        ("plm.project", "project_no"),
+        # 4M 신고가 쥔 ECO 번호는 PLM 쪽 번호의 스냅샷이다(FK가 아니라 코드 문자열).
+        ("qms.change_notice", "plm_eco_no"),
+    }:
+        # ECR-/ECO-/PRJ-YYYYMMDD-NNN: 접두어가 세 글자라 자르는 자리가 하나씩 뒤다.
+        return (
+            f'left(src."{column}", 4) || to_char(to_date(substr(src."{column}", 5, 8), \'YYYYMMDD\') '
+            f"+ (:target_date - :source_date), 'YYYYMMDD') || substr(src.\"{column}\", 13)"
+        )
     if (table_name, column) == ("hr.leave_balance", "leave_year"):
         return "extract(year from CAST(:target_date AS date))::int::text"
     if (table_name, column) == ("hr.bonus_rule", "payable_mm"):

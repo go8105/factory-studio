@@ -8,7 +8,9 @@ from uuid import uuid4
 
 import pytest
 
-SEEDS = ("plm", "mes", "erp", "wms", "qms")
+SEEDS = ("mes", "erp", "wms", "qms")
+# PLM 시드는 1g에 생겼다. 이 검사는 빈 대장에서 시작한다(시드 상태는 test_plm_seed).
+EMPTY_MODULES = ("plm",)
 
 PLM = "/api/v1/plm"
 

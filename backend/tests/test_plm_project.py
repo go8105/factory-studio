@@ -9,7 +9,9 @@ from uuid import uuid4
 import pytest
 
 # PLM 시드는 1g에 생긴다.
-SEEDS = ("plm",)
+SEEDS = ()
+# PLM 시드는 1g에 생겼다. 이 검사는 빈 대장에서 시작한다.
+EMPTY_MODULES = ("plm",)
 
 BASE = "/api/v1/plm"
 
