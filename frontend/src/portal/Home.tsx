@@ -52,6 +52,12 @@ export const solutions = [
     to: "/spc",
   },
   {
+    key: "cmms",
+    name: "설비보전",
+    description: "설비 대장에서 작업지시·예방보전, 예비품과 비용까지",
+    to: "/cmms",
+  },
+  {
     key: "pop",
     name: "현장 단말",
     description: "바코드 스캔에서 확정, MES·WMS 반영까지",
@@ -203,6 +209,30 @@ function AppIcon({ kind }: { kind: (typeof solutions)[number]["key"] }) {
           <circle cx="13" cy="33" r="4" fill="#3b4451" />
           <circle cx="32" cy="33" r="4" fill="#3b4451" />
           <path d="M8 19h12v3H8z" fill="var(--surface)" opacity=".8" />
+        </>
+      ) : kind === "cmms" ? (
+        <>
+          <circle
+            cx="18"
+            cy="18"
+            r="11"
+            fill="none"
+            stroke="#5d6f7e"
+            strokeWidth="5"
+          />
+          <path
+            d="M26 26 40 40"
+            stroke="#a69574"
+            strokeWidth="6"
+            strokeLinecap="round"
+          />
+          <path
+            d="M18 11v7l5 3"
+            fill="none"
+            stroke="#5d6f7e"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
         </>
       ) : kind === "wms" ? (
         <>

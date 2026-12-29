@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
+  Badge,
   DataTable,
   EmptyState,
   ErrorNotice,
@@ -24,7 +25,14 @@ import {
   type Item,
   type Partner,
 } from "./common";
-import type { ShipOrder } from "./ShipmentOrders";
+import {
+  byShipOrder,
+  DELIVERY_LABEL,
+  DELIVERY_TONE,
+  FAIL_LABEL,
+  type ShipOrder,
+  type TransportDeliveries,
+} from "./ShipmentOrders";
 
 type ShipmentLine = {
   id: number;
@@ -51,20 +59,35 @@ type Shipment = {
 
 export function Shipments() {
   const { data, error, reload } = useLists<
-    [Shipment[], ShipOrder[], Partner[], Item[]]
-  >(["/shipments", "/shipment-orders", PARTNERS, ITEMS]);
+    [Shipment[], ShipOrder[], Partner[], Item[], TransportDeliveries]
+  >([
+    "/shipments",
+    "/shipment-orders",
+    PARTNERS,
+    ITEMS,
+    "/transport-deliveries",
+  ]);
   const { send, pending, error: saveError, setError } = useSend(reload);
   const [selectedId, setSelectedId] = useState<number>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [create, setCreate] = useState({ shipmentNo: "", shipmentOrderId: 0 });
   const [packing, setPacking] = useState<Record<number, string>>({});
+  const [troubleOnly, setTroubleOnly] = useState(false);
 
-  const [shipments, shipOrders, partners, items] = data ?? [
+  const [shipments, shipOrders, partners, items, deliveries] = data ?? [
     undefined,
     [],
     [],
     [],
+    undefined,
   ];
+  // 배송은 TMS가 적는다. ERP는 읽기만 하고 매출 취소·반품은 사람이 고른다(DSN-23 Q1).
+  const delivered = byShipOrder(deliveries?.rows ?? []);
+  // 손댈 거리 = 부분 인수·실패. 인수 완료와 '아직 결과 없음'은 가린다.
+  const rows = (shipments ?? []).filter((s) => {
+    const done = delivered.get(s.shipOrderNo);
+    return !troubleOnly || (done != null && done.status !== "DELIVERED");
+  });
   const name = labels(partners, items);
   const errors = fieldErrors(saveError);
   const selected = shipments?.find((s) => s.id === selectedId);
@@ -155,6 +178,26 @@ export function Shipments() {
       label: "매출(합계)",
       render: (r) => (r.totalAmount ? won(r.totalAmount) : "-"),
     },
+    {
+      key: "shipmentOrderId",
+      label: "배송",
+      render: (r) => {
+        const done = delivered.get(r.shipOrderNo);
+        // 꺼진 TMS는 '아직 안 갔다'가 아니라 '모른다'다.
+        if (!done) return deliveries?.sourceOff ? "모름" : "-";
+        const why = done.failReason
+          ? ` (${FAIL_LABEL[done.failReason] ?? done.failReason})`
+          : "";
+        return (
+          <>
+            <Badge tone={DELIVERY_TONE[done.status]}>
+              {DELIVERY_LABEL[done.status] + why}
+            </Badge>{" "}
+            {done.receiverName ?? done.note ?? done.vehicleNo}
+          </>
+        );
+      },
+    },
   ];
   const lineColumns: Column<ShipmentLine>[] = [
     { key: "itemId", label: "품목", render: (r) => name.item(r.itemId) },
@@ -199,15 +242,25 @@ export function Shipments() {
         subtitle="출하지시를 출하 확정하고, 같은 순간 매출을 인식합니다"
         help="erp/e-06"
         actions={
-          <button
-            type="button"
-            aria-pressed={panelOpen}
-            onClick={() =>
-              guard.guard(() => (panelOpen ? closeCreate() : openCreate()))
-            }
-          >
-            출하 확정
-          </button>
+          <>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={troubleOnly}
+                onChange={(e) => setTroubleOnly(e.target.checked)}
+              />
+              배송 문제만
+            </label>
+            <button
+              type="button"
+              aria-pressed={panelOpen}
+              onClick={() =>
+                guard.guard(() => (panelOpen ? closeCreate() : openCreate()))
+              }
+            >
+              출하 확정
+            </button>
+          </>
         }
       />
       <p className="muted">
@@ -225,19 +278,27 @@ export function Shipments() {
           <section className="fill">
             <div className="section-block">
               <DataTable
-                rows={shipments}
+                rows={rows}
                 columns={columns}
                 caption="출하 목록"
                 offset={0}
-                total={shipments.length}
-                limit={shipments.length || 1}
+                total={rows.length}
+                limit={rows.length || 1}
                 onPage={() => undefined}
                 empty={
-                  <EmptyState
-                    reason="출하 이력이 없습니다. 패널을 열어 미출하 지시를 출하하세요."
-                    action="출하 확정"
-                    onAction={() => guard.guard(openCreate)}
-                  />
+                  troubleOnly ? (
+                    <EmptyState
+                      reason="부분 인수·실패한 배송이 없습니다. 결과는 TMS 기사 화면(R-07)에서 들어옵니다."
+                      action="전체 보기"
+                      onAction={() => setTroubleOnly(false)}
+                    />
+                  ) : (
+                    <EmptyState
+                      reason="출하 이력이 없습니다. 패널을 열어 미출하 지시를 출하하세요."
+                      action="출하 확정"
+                      onAction={() => guard.guard(openCreate)}
+                    />
+                  )
                 }
               />
             </div>
