@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 CODE = r"^[A-Z0-9][A-Z0-9_-]{0,29}$"
 WEIGHT = r"^\d{1,8}(\.\d{1,4})?$"
+QTY = r"^\d{1,12}(\.\d{1,6})?$"
 Code = Annotated[str, Field(pattern=CODE)]
 DocKind = Literal["DRAWING", "SPEC", "STANDARD", "OTHER"]
 # 배포는 ECO가 한다(F23). 화면에서 옮길 수 있는 것은 작업 중 ⇄ 검토뿐이다.
@@ -79,3 +80,24 @@ class DocRevisionUpdate(ApiModel):
 
 class DocumentLink(ApiModel):
     document_revision_id: int = Field(alias="documentRevisionId")
+
+
+class BomLineCreate(ApiModel):
+    """하위는 리비전이 아니라 **품목**이다 — 전개할 때 그 품목의 배포 리비전을 따라간다(F11)."""
+
+    child_part_id: int = Field(alias="childPartId")
+    qty: str = Field(pattern=QTY)
+    unit: str | None = Field(None, min_length=1, max_length=10)
+    note: str | None = Field(None, max_length=300)
+
+
+class BomLineUpdate(ApiModel):
+    qty: str | None = Field(None, pattern=QTY)
+    unit: str | None = Field(None, min_length=1, max_length=10)
+    note: str | None = Field(None, max_length=300)
+
+
+class SubstituteCreate(ApiModel):
+    substitute_part_id: int = Field(alias="substitutePartId")
+    priority: int | None = Field(None, ge=1, le=99)
+    note: str | None = Field(None, max_length=300)

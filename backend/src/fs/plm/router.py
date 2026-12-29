@@ -17,8 +17,10 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.plm import design, masters
+from fs.plm import bom, design, masters
 from fs.plm.schema import (
+    BomLineCreate,
+    BomLineUpdate,
     ClassCreate,
     ClassUpdate,
     DocRevisionUpdate,
@@ -29,6 +31,7 @@ from fs.plm.schema import (
     PartUpdate,
     RevisionMove,
     SpecUpdate,
+    SubstituteCreate,
 )
 
 router = APIRouter()
@@ -299,3 +302,86 @@ def remove_document_revision(
     key = mutation_key(context, x_csrf_token, idempotency_key)
     design.delete_document_revision(context, revision_id, key)
     return Response(status_code=204)
+
+
+# ---- E-BOM (PD-03) ----
+@router.get("/part-revisions/{revision_id}/bom")
+def list_bom_lines(revision_id: int, context: Auth) -> dict:
+    return {"data": bom.bom_lines(context, revision_id)}
+
+
+@router.post("/part-revisions/{revision_id}/bom", status_code=201)
+def post_bom_line(
+    revision_id: int,
+    payload: BomLineCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": bom.add_line(context, revision_id, values, key)}
+
+
+@router.patch("/bom-lines/{line_id}")
+def patch_bom_line(
+    line_id: int,
+    payload: BomLineUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": bom.update_line(context, line_id, values, key)}
+
+
+@router.delete("/bom-lines/{line_id}")
+def remove_bom_line(
+    line_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": bom.delete_line(context, line_id, key)}
+
+
+@router.post("/bom-lines/{line_id}/substitutes", status_code=201)
+def post_substitute(
+    line_id: int,
+    payload: SubstituteCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": bom.add_substitute(context, line_id, values, key)}
+
+
+@router.delete("/substitutes/{substitute_id}")
+def remove_substitute(
+    substitute_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": bom.delete_substitute(context, substitute_id, key)}
+
+
+# ---- 전개·역전개·비교 (PD-04, 모두 조회 계산) ----
+@router.get("/part-revisions/{revision_id}/explode")
+def get_explode(revision_id: int, context: Auth) -> dict:
+    return {"data": bom.explode(context, revision_id)}
+
+
+@router.get("/parts/{part_id}/where-used")
+def get_where_used(part_id: int, context: Auth) -> dict:
+    return {"data": bom.where_used(context, part_id)}
+
+
+@router.get("/bom-compare")
+def get_compare(left: int, right: int, context: Auth) -> dict:
+    return {"data": bom.compare(context, left, right)}
