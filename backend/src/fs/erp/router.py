@@ -724,6 +724,12 @@ def list_transport_loads(context: Auth):
     return {"data": shipping.transport_loads(context)}
 
 
+@router.get("/transport-deliveries")
+def list_transport_deliveries(context: Auth):
+    """E-05·E-06 배송 결과 — TMS가 끝낸 방문(DSN-23 Q1). TMS가 꺼져 있으면 sourceOff='tms'."""
+    return {"data": shipping.transport_deliveries(context)}
+
+
 @router.post("/shipment-orders", status_code=201)
 def post_shipment_order(
     payload: schema.ShipOrderCreate,

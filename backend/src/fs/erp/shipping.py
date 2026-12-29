@@ -116,6 +116,21 @@ def transport_loads(context) -> dict[str, Any]:
         return {"sourceOff": None, "rows": rows}
 
 
+def transport_deliveries(context) -> dict[str, Any]:
+    """E-05 운송 · E-06 배송 결과 — TMS가 끝낸 방문 (DSN-23 Q1).
+
+    인수·부분 인수·실패와 인수자·사유를 읽을 뿐 ERP 상태는 바꾸지 않는다. 매출 취소(E-07)나
+    반품(E-20)은 사람이 고른다. **실패한 배송은 `transport_loads()`에서 빠지므로** E-05는
+    이것까지 읽어야 왜 '출하 확정 대기'에서 사라졌는지 말할 수 있다.
+    """
+    with _read() as connection:
+        scoped = read_scope(connection, context, MODULE)
+        rows = tms.deliveries(connection, scoped)
+        if rows is None:
+            return {"sourceOff": "tms", "rows": []}
+        return {"sourceOff": None, "rows": rows}
+
+
 def _lock_order(connection, scoped, order_id: int):
     """수주 → 수주 명세 순서로 잠근다. 명세 {id: 행}을 돌려준다."""
     order = connection.execute(

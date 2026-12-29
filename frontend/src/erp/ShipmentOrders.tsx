@@ -57,6 +57,41 @@ type TransportLoad = {
 };
 type TransportLoads = { sourceOff: string | null; rows: TransportLoad[] };
 
+/** TMS가 끝낸 방문. 실패분은 상차 목록에서 빠지므로 결과는 여기서만 읽을 수 있다. */
+export type TransportDelivery = {
+  shipmentOrderNo: string;
+  dispatchNo: string;
+  vehicleNo: string;
+  status: "DELIVERED" | "PARTIAL" | "FAILED";
+  receiverName: string | null;
+  failReason: string | null;
+  note: string | null;
+  finishedAt: string;
+};
+export type TransportDeliveries = {
+  sourceOff: string | null;
+  rows: TransportDelivery[];
+};
+export const DELIVERY_LABEL: Record<TransportDelivery["status"], string> = {
+  DELIVERED: "인수",
+  PARTIAL: "부분 인수",
+  FAILED: "배송 실패",
+};
+export const DELIVERY_TONE: Record<
+  TransportDelivery["status"],
+  "normal" | "warning" | "issue"
+> = { DELIVERED: "normal", PARTIAL: "warning", FAILED: "issue" };
+export const FAIL_LABEL: Record<string, string> = {
+  ABSENT: "부재",
+  REFUSED: "거부",
+  DAMAGED: "파손",
+  OTHER: "기타",
+};
+/** 출하지시번호 → 마지막 배송 결과. 되돌아와 다시 배차한 건은 나중 것이 이긴다. */
+export function byShipOrder(rows: TransportDelivery[]) {
+  return new Map(rows.map((r) => [r.shipmentOrderNo, r]));
+}
+
 export const SHIP_STATUS: Record<
   ShipOrder["status"],
   [string, "normal" | "warning" | "issue"]
@@ -69,8 +104,22 @@ const today = () => new Date().toLocaleDateString("sv-SE");
 
 export function ShipmentOrders() {
   const { data, error, reload } = useLists<
-    [ShipOrder[], Order[], Partner[], Item[], TransportLoads]
-  >(["/shipment-orders", "/sales-orders", PARTNERS, ITEMS, "/transport-loads"]);
+    [
+      ShipOrder[],
+      Order[],
+      Partner[],
+      Item[],
+      TransportLoads,
+      TransportDeliveries,
+    ]
+  >([
+    "/shipment-orders",
+    "/sales-orders",
+    PARTNERS,
+    ITEMS,
+    "/transport-loads",
+    "/transport-deliveries",
+  ]);
   const { send, pending, error: saveError, setError } = useSend(reload);
   const [selectedId, setSelectedId] = useState<number>();
   const [reason, setReason] = useState("");
@@ -83,17 +132,19 @@ export function ShipmentOrders() {
   });
   const [qtys, setQtys] = useState<Record<number, string>>({});
 
-  const [shipOrders, orders, partners, items, loads] = data ?? [
+  const [shipOrders, orders, partners, items, loads, deliveries] = data ?? [
     undefined,
     [],
     [],
     [],
+    undefined,
     undefined,
   ];
   // 상차는 TMS가 적는다. ERP는 읽기만 하고 확정은 사람이 여기서 한다(DSN-23 Q1).
   const loaded = new Map(
     (loads?.rows ?? []).map((r) => [r.shipmentOrderNo, r]),
   );
+  const delivered = byShipOrder(deliveries?.rows ?? []);
   // 출하 확정 대기 = 아직 미출하인데 차에는 실린 것. 확정할 차례라는 뜻이다.
   const rows = (shipOrders ?? []).filter(
     (o) => !waitingOnly || (o.status === "open" && loaded.has(o.shipOrderNo)),
@@ -223,6 +274,14 @@ export function ShipmentOrders() {
       key: "shipmentId",
       label: "운송",
       render: (r) => {
+        // 배송 결과가 상차보다 나중이다. 실패분은 상차 목록에서 빠지므로 여기서만 보인다.
+        const done = delivered.get(r.shipOrderNo);
+        if (done) {
+          const why = done.failReason
+            ? ` (${FAIL_LABEL[done.failReason] ?? done.failReason})`
+            : "";
+          return `${done.vehicleNo} · ${DELIVERY_LABEL[done.status]}${why}`;
+        }
         const load = loaded.get(r.shipOrderNo);
         if (load) return `${load.vehicleNo} · ${load.dispatchNo} 상차 완료`;
         // 꺼진 TMS는 '아직 안 실었다'가 아니라 '모른다'다.

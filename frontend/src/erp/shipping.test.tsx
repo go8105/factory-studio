@@ -215,3 +215,69 @@ it("TMS를 쓰지 않으면 운송 칸은 '-'가 아니라 '모름'이다", asyn
   });
   expect(await screen.findByText("모름")).toBeVisible();
 });
+
+// TMS-1h 납품 확인(DSN-23 Q1) — ERP는 배송 결과를 읽기만 하고 상태는 사람이 바꾼다.
+const delivery = (shipmentOrderNo: string, rest: Record<string, unknown>) => ({
+  shipmentOrderNo,
+  dispatchNo: "DP-20261226-001",
+  vehicleNo: "합성80가1234",
+  receiverName: null,
+  failReason: null,
+  note: null,
+  finishedAt: "2026-12-26T05:00:00+00:00",
+  ...rest,
+});
+const shipped = (id: number, shipOrderNo: string, shipmentNo: string) => ({
+  id,
+  shipmentNo,
+  shipmentOrderId: id,
+  shipOrderNo,
+  orderNo: "SO-0005",
+  partnerId: 1,
+  shippedAt: "2026-09-20T01:00:00Z",
+  salesRecordId: 3,
+  supplyAmount: "7200.00",
+  taxAmount: "720.00",
+  totalAmount: "7920.00",
+  lines: [],
+});
+
+it("배송 문제만 켜면 부분 인수·실패한 출하만 남는다", async () => {
+  mount("/erp/shipments", {
+    [`GET ${E}/shipments`]: list([
+      shipped(1, "SH-O-0009", "SH-0001"),
+      shipped(2, "SH-O-0010", "SH-0002"),
+    ]),
+    [`GET ${E}/shipment-orders`]: list([]),
+    [`GET ${E}/transport-deliveries`]: loads([
+      delivery("SH-O-0009", {
+        status: "DELIVERED",
+        receiverName: "공장장 가",
+      }),
+      delivery("SH-O-0010", {
+        status: "FAILED",
+        failReason: "REFUSED",
+        note: "인수 거부",
+      }),
+    ]),
+  });
+  expect(await screen.findByText("인수")).toBeVisible();
+  expect(screen.getByText("배송 실패 (거부)")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("배송 문제만"));
+  await waitFor(() => expect(screen.queryByText("SH-0001")).toBeNull());
+  expect(screen.getByText("SH-0002")).toBeVisible();
+});
+
+it("실패한 배송은 상차 목록에서 빠져도 E-05 운송 칸에 남는다", async () => {
+  mount("/erp/shipment-orders", {
+    [`GET ${E}/shipment-orders`]: list([shipOrder()]),
+    [`GET ${E}/sales-orders`]: list([order]),
+    [`GET ${E}/transport-loads`]: loads([]),
+    [`GET ${E}/transport-deliveries`]: loads([
+      delivery("SH-O-0009", { status: "FAILED", failReason: "ABSENT" }),
+    ]),
+  });
+  expect(
+    await screen.findByText("합성80가1234 · 배송 실패 (부재)"),
+  ).toBeVisible();
+});

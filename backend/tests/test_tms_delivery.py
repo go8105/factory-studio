@@ -222,3 +222,41 @@ def test_g_without_tms_erp_says_unknown_not_empty(run):
     )
     loads = client.get(f"{ERP}/transport-loads").json()["data"]
     assert loads == {"sourceOff": "tms", "rows": []}
+
+
+def test_h_erp_reads_delivery_results_including_failures(run):
+    """TMS-1h 납품 확인(Q1). 실패분은 '출하 확정 대기'에서 빠져도 배송 결과에는 남는다."""
+    client, created, no = run
+    before = client.get(f"{ERP}/transport-deliveries").json()["data"]
+    assert before == {"sourceOff": None, "rows": []}
+    _load_and_depart(client, created, no)
+    for seq, body in (
+        (1, {"result": "DELIVERED", "receiverName": "공장장 가"}),
+        (2, {"result": "FAILED", "failReason": "REFUSED", "note": "인수 거부"}),
+    ):
+        _post(client, created, f"/dispatches/{no}/stops/{seq}/arrive")
+        done = _post(client, created, f"/dispatches/{no}/stops/{seq}/finish", body)
+        assert done.status_code == 200, done.text
+
+    rows = client.get(f"{ERP}/transport-deliveries").json()["data"]["rows"]
+    got = {r["shipmentOrderNo"]: r for r in rows}
+    assert got["SH-O-0005"]["status"] == "DELIVERED"
+    assert got["SH-O-0005"]["receiverName"] == "공장장 가"
+    assert got["SH-O-0007"]["status"] == "FAILED"
+    assert got["SH-O-0007"]["failReason"] == "REFUSED"
+    assert got["SH-O-0007"]["vehicleNo"] == "합성80가1234"
+    # 실패분은 상차 목록에 없다 — ERP는 두 조회를 함께 읽어야 전모를 안다.
+    loads = client.get(f"{ERP}/transport-loads").json()["data"]["rows"]
+    assert [r["shipmentOrderNo"] for r in loads] == ["SH-O-0005"]
+    # TMS는 ERP를 바꾸지 않는다 — 실패한 지시도 여전히 미출하다.
+    orders = client.get(f"{ERP}/shipment-orders").json()["data"]
+    assert {o["shipOrderNo"]: o["status"] for o in orders}["SH-O-0007"] == "open"
+
+    # 꺼진 TMS는 '아직 안 갔다'가 아니라 '모른다'다.
+    client.patch(
+        "/api/v1/core/workspace/modules/tms",
+        json={"enabled": False},
+        headers=_headers(created),
+    )
+    off = client.get(f"{ERP}/transport-deliveries").json()["data"]
+    assert off == {"sourceOff": "tms", "rows": []}
