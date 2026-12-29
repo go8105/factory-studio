@@ -1024,3 +1024,93 @@ def released_work_orders(
         }
         for r in rows
     ]
+
+
+# 진행 중 = 아직 완료·취소되지 않은 것. 초안(draft)도 곧 나갈 일이라 센다.
+_OPEN_WORK_ORDERS = """
+SELECT i.item_code, count(*) open_count
+FROM mes.work_order o
+JOIN mes.item i ON i.workspace_id=o.workspace_id AND i.generation_id=o.generation_id
+ AND i.id=o.item_id
+WHERE o.workspace_id=:w AND o.generation_id=:g
+  AND o.status IN ('draft', 'released', 'in_progress')
+  AND i.item_code = ANY(:codes)
+GROUP BY i.item_code
+"""
+
+
+def open_work_orders_by_item(
+    connection: Connection, scoped: AuthContext, item_codes: list[str]
+) -> dict[str, int] | None:
+    """품목 코드별 진행 중 작업지시 수 `{itemCode: count}`. MES가 꺼져 있으면 None.
+
+    PLM ECO 영향 분석이 읽는다(DSN-24 F24) — "이 부품을 바꾸면 지금 몇 건이 흔들리는가".
+    **0건인 품목은 키가 없다.** 조회 시점의 스냅샷이고 PLM은 저장하지 않는다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    if not item_codes:
+        return {}
+    rows = connection.execute(
+        text(_OPEN_WORK_ORDERS),
+        {
+            "w": scoped.workspace_id,
+            "g": scoped.generation_id,
+            "codes": list(item_codes),
+        },
+    )
+    return {r.item_code: r.open_count for r in rows}
+
+
+def plm_imports(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """PLM에서 가져온 것 `[{kind, ref, revision, localCode, localName}]`. MES 꺼짐이면 None.
+
+    PD-11 가져가기 현황이 읽는다(DSN-24 F42). **MES만 둘을 가져온다** — 품목(PART)과 BOM(BOM).
+    BOM 출처는 `'부품번호:리비전'` 한 칸이라 여기서 나눠 준다(Q4).
+    """
+    if not _enabled(connection, scoped):
+        return None
+    scope = {"w": scoped.workspace_id, "g": scoped.generation_id}
+    parts = connection.execute(
+        text(
+            "SELECT item_code, name, plm_part_no, plm_revision FROM mes.item "
+            "WHERE workspace_id=:w AND generation_id=:g AND plm_part_no IS NOT NULL "
+            "ORDER BY plm_part_no"
+        ),
+        scope,
+    )
+    found = [
+        {
+            "kind": "PART",
+            "ref": r.plm_part_no,
+            "revision": r.plm_revision,
+            "localCode": r.item_code,
+            "localName": r.name,
+        }
+        for r in parts
+    ]
+    boms = connection.execute(
+        text(
+            "SELECT b.bom_code, b.version_no, b.plm_bom_ref, i.name "
+            "FROM mes.bom_version b JOIN mes.item i "
+            " ON i.workspace_id=b.workspace_id AND i.generation_id=b.generation_id "
+            " AND i.id=b.item_id "
+            "WHERE b.workspace_id=:w AND b.generation_id=:g "
+            " AND b.plm_bom_ref IS NOT NULL ORDER BY b.plm_bom_ref"
+        ),
+        scope,
+    )
+    for r in boms:
+        ref, _, rev = r.plm_bom_ref.partition(":")
+        found.append(
+            {
+                "kind": "BOM",
+                "ref": ref,
+                "revision": rev or None,
+                "localCode": f"{r.bom_code}:{r.version_no}",
+                "localName": r.name,
+            }
+        )
+    return found

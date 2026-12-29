@@ -711,3 +711,32 @@ def inbound_notices(
             }
         )
     return list(notices.values())
+
+
+def plm_imports(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """PLM에서 가져온 것 `[{kind, ref, revision, localCode, localName}]`. WMS 꺼짐이면 None.
+
+    PD-11 가져가기 현황이 읽는다(DSN-24 F42). WMS가 가져오는 것은 품목뿐이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(
+            "SELECT item_code, name, plm_part_no, plm_revision FROM wms.item "
+            "WHERE workspace_id=:w AND generation_id=:g AND plm_part_no IS NOT NULL "
+            "ORDER BY plm_part_no"
+        ),
+        {"w": scoped.workspace_id, "g": scoped.generation_id},
+    )
+    return [
+        {
+            "kind": "PART",
+            "ref": r.plm_part_no,
+            "revision": r.plm_revision,
+            "localCode": r.item_code,
+            "localName": r.name,
+        }
+        for r in rows
+    ]

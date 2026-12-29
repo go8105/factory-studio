@@ -189,3 +189,33 @@ def supplier_grades(
         }
         for r in rows
     }
+
+
+def plm_imports(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """PLM에서 가져온 것 `[{kind, ref, revision, localCode, localName}]`. QMS 꺼짐이면 None.
+
+    PD-11 가져가기 현황이 읽는다(DSN-24 F42). **QMS가 가져오는 것은 품목이 아니라 ECO다**(Q3) —
+    배포된 설계 변경을 4M 변경 신고로 받는다. 그래서 revision은 늘 None이고 ref는 ECO 번호다.
+    """
+    if not _enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(
+            "SELECT cn_no, item_code, description, plm_eco_no FROM qms.change_notice "
+            "WHERE workspace_id=:w AND generation_id=:g AND plm_eco_no IS NOT NULL "
+            "ORDER BY plm_eco_no"
+        ),
+        {"w": scoped.workspace_id, "g": scoped.generation_id},
+    )
+    return [
+        {
+            "kind": "ECO",
+            "ref": r.plm_eco_no,
+            "revision": None,
+            "localCode": r.cn_no,
+            "localName": r.item_code,
+        }
+        for r in rows
+    ]

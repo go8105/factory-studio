@@ -214,6 +214,8 @@ PROVIDERS = {
     "pop": ("mes", "wms"),
     # TMS는 배차 대상(ERP 출하지시)·피킹 완료(WMS)·단위 중량(MES)을 읽는다(DSN-23 §6).
     "tms": ("erp", "wms", "mes"),
+    # PLM은 표준 단가(ERP)·진행 작업지시(MES)와 네 솔루션의 가져가기 현황을 읽는다(DSN-24 §6).
+    "plm": ("erp", "mes", "wms", "qms"),
 }
 
 

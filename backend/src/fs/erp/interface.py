@@ -509,3 +509,55 @@ def sales_summary(
         "receivableOpen": str(open_amount),
         "partners": partners,
     }
+
+
+def standard_costs(
+    connection: Connection, scoped: AuthContext, item_codes: list[str]
+) -> dict[str, str] | None:
+    """품목 코드별 표준 단가 `{itemCode: amount}`(원). ERP가 꺼져 있으면 None.
+
+    PLM 설계 원가 롤업이 읽는다(DSN-24 F43). **단가가 없는 품목은 키가 없다** — 0원이 아니다.
+    롤업은 못 찾은 부품을 개수로 세어 "단가 없음 n건"이라고 말한다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    if not item_codes:
+        return {}
+    rows = connection.execute(
+        text(
+            "SELECT item_code, standard_cost FROM erp.item "
+            "WHERE workspace_id=:w AND generation_id=:g AND item_code = ANY(:codes) "
+            " AND standard_cost IS NOT NULL"
+        ),
+        {**_s(scoped), "codes": list(item_codes)},
+    )
+    return {r.item_code: str(r.standard_cost) for r in rows}
+
+
+def plm_imports(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """PLM에서 가져온 것 `[{kind, ref, revision, localCode, localName}]`. ERP 꺼짐이면 None.
+
+    PD-11 가져가기 현황이 읽는다(DSN-24 F42). ERP가 가져오는 것은 품목뿐이라 kind는 PART 하나다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(
+            "SELECT item_code, name, plm_part_no, plm_revision FROM erp.item "
+            "WHERE workspace_id=:w AND generation_id=:g AND plm_part_no IS NOT NULL "
+            "ORDER BY plm_part_no"
+        ),
+        _s(scoped),
+    )
+    return [
+        {
+            "kind": "PART",
+            "ref": r.plm_part_no,
+            "revision": r.plm_revision,
+            "localCode": r.item_code,
+            "localName": r.name,
+        }
+        for r in rows
+    ]
