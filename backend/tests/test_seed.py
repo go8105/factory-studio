@@ -133,9 +133,9 @@ def seed_env() -> Generator[SeedFixtureData]:
                 if name not in ("hr.attendance", "hr.payslip_line")
             )
             # 템플릿과 같되 core.workspace·data_generation 2행이 빠지고 휴일 16행이 더해진다.
-            assert fixed_copy == 16466 + len(MODULE_KEYS) + sum(
+            assert fixed_copy == 16526 + len(MODULE_KEYS) + sum(
                 GW_COUNTS.values()
-            )  # SPC +2,752, HR 시드 +107, 휴일 +16
+            )  # SPC +2,752, HR 시드 +107, 휴일 +16, PLM +60
             copied.append((copied_workspace, copied_generation, target))
             if index >= 2:
                 timings.append(elapsed)
