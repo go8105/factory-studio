@@ -1,5 +1,7 @@
 // PLM 화면 공통 (DSN-24): API 경로·타입·문구.
+import { useState } from "react";
 import { useApiLists, useApiSend } from "../shared/hooks";
+import { RefSelect } from "../shared/master";
 export { fieldErrors, moduleOff } from "../shared/hooks";
 
 export const PLM = "/api/v1/plm";
@@ -100,3 +102,140 @@ export type LinkedDocument = {
 export const useLists = <T extends unknown[]>(paths: string[]) =>
   useApiLists<T>(PLM, paths);
 export const useSend = (onDone: () => void) => useApiSend(PLM, onDone);
+
+// ── E-BOM (PD-03·PD-04) ──────────────────────────────────────────────────────
+
+export type BomSubstitute = {
+  id: number;
+  bomLineId: number;
+  partNo: string;
+  name: string;
+  priority: number;
+  note: string | null;
+};
+export type BomLine = {
+  id: number;
+  lineNo: number;
+  childPartId: number;
+  childPartNo: string;
+  childName: string;
+  childUnit: string;
+  /** 전개가 따라갈 리비전. 비어 있으면 그 자리에서 전개가 멈춘다. */
+  childReleasedRev: string | null;
+  qty: string;
+  unit: string;
+  note: string | null;
+  substitutes: BomSubstitute[];
+};
+export type ExplodeRow = {
+  /** 전개 경로(`0001.0002`). 행 식별에 쓴다 — 저장된 id가 아니다. */
+  id: string;
+  level: number;
+  partNo: string;
+  name: string;
+  qty: string;
+  unit: string;
+  releasedRev: string | null;
+  childCount: number;
+};
+export type Explode = {
+  rev: string;
+  status: RevStatus;
+  maxLevel: number;
+  blockedCount: number;
+  rows: ExplodeRow[];
+};
+export type WhereUsed = {
+  id: string;
+  level: number;
+  partNo: string;
+  name: string;
+  rev: string;
+  status: RevStatus;
+  qty: string;
+  unit: string;
+};
+export type CompareRow = {
+  id: string;
+  partNo: string;
+  name: string;
+  leftQty: string | null;
+  rightQty: string | null;
+  unit: string;
+  change: "ADDED" | "REMOVED" | "CHANGED";
+};
+export type Compare = {
+  left: { rev: string; status: RevStatus };
+  right: { rev: string; status: RevStatus };
+  rows: CompareRow[];
+};
+export const CHANGE_LABEL: Record<CompareRow["change"], string> = {
+  ADDED: "추가",
+  REMOVED: "삭제",
+  CHANGED: "수량 변경",
+};
+export const CHANGE_TONE: Record<
+  CompareRow["change"],
+  "normal" | "warning" | "issue"
+> = { ADDED: "normal", REMOVED: "issue", CHANGED: "warning" };
+
+/** 품목 → 리비전 두 단계 고르기. PD-03·PD-04가 같은 틀을 쓴다. */
+export function usePicker() {
+  const { data } = useLists<[Part[]]>(["/parts?limit=200"]);
+  const parts = data?.[0] ?? [];
+  const [partId, setPart] = useState<number | null>(null);
+  const [revisionId, setRevisionId] = useState<number | null>(null);
+  const loaded = useLists<[PartRevision[]]>(
+    partId ? [`/parts/${partId}/revisions`] : [],
+  );
+  const revisions = partId ? (loaded.data?.[0] ?? []) : [];
+  return {
+    parts,
+    partId,
+    setPartId: (id: number | null) => {
+      setPart(id);
+      setRevisionId(null);
+    },
+    revisions,
+    revisionId,
+    setRevisionId,
+    revision: revisions.find((r) => r.id === revisionId),
+    reloadRevisions: loaded.reload,
+  };
+}
+
+/** 고르기 줄 — 품목과 리비전. 리비전은 글자와 상태를 함께 보여 준다. */
+export function PickerBar({
+  picker,
+  label = "리비전",
+}: {
+  picker: ReturnType<typeof usePicker>;
+  label?: string;
+}) {
+  return (
+    <div className="filter-bar">
+      <RefSelect
+        label="설계 품목"
+        value={picker.partId}
+        rows={picker.parts.map((p) => ({
+          id: p.id,
+          code: p.partNo,
+          name: p.name,
+        }))}
+        blank="고르세요"
+        onChange={picker.setPartId}
+      />
+      <RefSelect
+        label={label}
+        value={picker.revisionId}
+        rows={picker.revisions.map((r) => ({
+          id: r.id,
+          code: REV_LABEL[r.status],
+          name: r.rev,
+        }))}
+        blank={picker.partId ? "고르세요" : "품목을 먼저 고르세요"}
+        onChange={picker.setRevisionId}
+      />
+    </div>
+  );
+}

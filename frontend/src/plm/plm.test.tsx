@@ -1,5 +1,11 @@
 // PLM-1c 화면 — PD-02 설계 품목·리비전 · PD-05 도면·문서 · PD-10 부품 분류.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { App } from "../app/App";
@@ -179,4 +185,120 @@ it("PD-05 작업 중 리비전만 상태를 옮길 수 있다", async () => {
       1,
     ),
   );
+});
+
+// PLM-1d — PD-03 E-BOM 편집 · PD-04 전개·역전개·비교.
+const REVS = [revision()];
+const LINE = {
+  id: 40,
+  lineNo: 1,
+  childPartId: 11,
+  childPartNo: "PT-MID",
+  childName: "하위 조립",
+  childUnit: "EA",
+  childReleasedRev: null,
+  qty: "2.000000",
+  unit: "EA",
+  note: null,
+  substitutes: [],
+};
+
+/** 선택 상자는 목록을 불러온 **뒤에** 바꿔야 한다 — 옵션이 없으면 값이 붙지 않는다.
+ *  같은 글자의 옵션이 두 상자에 있을 수 있으므로 그 상자 안에서만 찾는다. */
+async function pick(label: string, option: string, value: string) {
+  const select = await screen.findByLabelText(label);
+  await waitFor(() =>
+    expect(within(select).getByRole("option", { name: option })).toBeTruthy(),
+  );
+  fireEvent.change(select, { target: { value } });
+}
+const PART_OPTION = "커넥터 하우징 (PT-0001)";
+
+it("PD-03 하위 배포본이 없으면 '없음'으로 알린다", async () => {
+  mount("/plm/bom", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/revisions`]: ok(REVS),
+    [`GET ${P}/part-revisions/20/bom`]: ok([LINE]),
+  });
+  await pick("설계 품목", PART_OPTION, "10");
+  await pick("리비전", "A (작업 중)", "20");
+  expect(await screen.findByText("PT-MID")).toBeVisible();
+  expect(screen.getByText("없음")).toBeVisible();
+  expect(screen.getByRole("button", { name: "구성 넣기" })).toBeVisible();
+});
+
+it("PD-03 배포한 리비전은 읽기만 된다", async () => {
+  mount("/plm/bom", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/revisions`]: ok([
+      revision({ status: "RELEASED", ecoNo: "ECO-0001" }),
+    ]),
+    [`GET ${P}/part-revisions/20/bom`]: ok([LINE]),
+  });
+  await pick("설계 품목", PART_OPTION, "10");
+  await pick("리비전", "A (배포)", "20");
+  expect(
+    await screen.findByText(/배포한 리비전이라 읽기만 합니다/),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "구성 넣기" })).toBeNull();
+});
+
+it("PD-04 전개가 멈춘 자리를 센다", async () => {
+  mount("/plm/explode", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/revisions`]: ok(REVS),
+    [`GET ${P}/part-revisions/20/explode`]: ok({
+      rev: "A",
+      status: "WORKING",
+      maxLevel: 6,
+      blockedCount: 1,
+      rows: [
+        {
+          id: "0001",
+          level: 1,
+          partNo: "PT-MID",
+          name: "하위 조립",
+          qty: "2.000000",
+          unit: "EA",
+          releasedRev: null,
+          childCount: 0,
+        },
+      ],
+    }),
+  });
+  await pick("설계 품목", PART_OPTION, "10");
+  await pick("리비전", "A (작업 중)", "20");
+  expect(await screen.findByText(/1곳에서 멈췄습니다/)).toBeVisible();
+  expect(screen.getByText("없음 — 여기서 멈춤")).toBeVisible();
+});
+
+it("PD-04 비교는 달라진 것만 보여 준다", async () => {
+  mount("/plm/explode", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/revisions`]: ok([
+      revision(),
+      revision({ id: 21, rev: "B" }),
+    ]),
+    [`GET ${P}/bom-compare`]: ok({
+      left: { rev: "A", status: "RELEASED" },
+      right: { rev: "B", status: "WORKING" },
+      rows: [
+        {
+          id: "PT-LEAF",
+          partNo: "PT-LEAF",
+          name: "핀",
+          leftQty: "4.000000",
+          rightQty: null,
+          unit: "EA",
+          change: "REMOVED",
+        },
+      ],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("tab", { name: "리비전 비교" }));
+  await pick("설계 품목", PART_OPTION, "10");
+  await pick("왼쪽 리비전", "A (작업 중)", "20");
+  await pick("오른쪽 리비전", "B (작업 중)", "21");
+  expect(await screen.findByText("삭제")).toBeVisible();
+  expect(screen.getByText("PT-LEAF")).toBeVisible();
 });

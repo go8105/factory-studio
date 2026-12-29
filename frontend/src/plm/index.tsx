@@ -1,8 +1,10 @@
 // PLM 라우트 묶음. App에서 lazy로 불러 포털 첫 번들에서 분리한다.
 import { Navigate, Route, Routes } from "react-router-dom";
 import { NotFound } from "../shared/components";
+import { Bom } from "./Bom";
 import { Classes } from "./Classes";
 import { Documents } from "./Documents";
+import { ExplodeScreen } from "./Explode";
 import { Parts } from "./Parts";
 import { PlmLayout } from "./PlmLayout";
 
@@ -12,6 +14,8 @@ export default function PlmRoutes() {
       <Route element={<PlmLayout />}>
         <Route index element={<Navigate to="parts" replace />} />
         <Route path="parts" element={<Parts />} />
+        <Route path="bom" element={<Bom />} />
+        <Route path="explode" element={<ExplodeScreen />} />
         <Route path="documents" element={<Documents />} />
         <Route path="part-classes" element={<Classes />} />
         <Route path="*" element={<NotFound />} />

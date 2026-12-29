@@ -66,7 +66,7 @@ WITH RECURSIVE tree AS (
   WHERE t.level < :max
 )
 -- 단계마다 곱하면 소수 자릿수가 쌓인다. 보여 줄 때는 구성 수량과 같은 6자리로 맞춘다.
-SELECT t.level, t.path, round(t.qty, 6) qty, t.unit, p.part_no, p.name,
+SELECT t.level, t.path id, round(t.qty, 6) qty, t.unit, p.part_no, p.name,
        rel.rev released_rev,
        COALESCE((SELECT count(*) FROM plm.bom_line c
                   WHERE c.workspace_id=:w AND c.generation_id=:g
@@ -95,7 +95,8 @@ WITH RECURSIVE up AS (
    AND r.id=b.parent_revision_id
   WHERE u.level < :max
 )
-SELECT DISTINCT u.level, u.qty, u.unit, p.part_no, p.name, r.rev, r.status
+SELECT DISTINCT (r.id::text || ':' || u.level::text) id,
+       u.level, u.qty, u.unit, p.part_no, p.name, r.rev, r.status
 FROM up u
 JOIN plm.part_revision r ON r.workspace_id=:w AND r.generation_id=:g AND r.id=u.revision_id
 JOIN plm.part p ON p.workspace_id=:w AND p.generation_id=:g AND p.id=u.part_id
@@ -103,7 +104,8 @@ ORDER BY u.level, p.part_no, r.rev
 """
 # 비교: 같은 줄은 빼고 달라진 것만 준다(F13 — 추가·삭제·수량 변경).
 _COMPARE = """
-SELECT COALESCE(l.part_no, r.part_no) part_no,
+SELECT COALESCE(l.part_no, r.part_no) id,
+       COALESCE(l.part_no, r.part_no) part_no,
        COALESCE(l.name, r.name) name,
        l.qty left_qty, r.qty right_qty, COALESCE(l.unit, r.unit) unit
 FROM (SELECT p.id, p.part_no, p.name, b.qty, b.unit FROM plm.bom_line b

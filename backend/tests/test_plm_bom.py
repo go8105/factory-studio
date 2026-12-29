@@ -185,6 +185,8 @@ def test_d_explode_stops_where_there_is_no_released_revision(design):
     assert [(r["level"], r["partNo"], r["qty"]) for r in tree["rows"]] == [
         (1, "PT-MID", "2.000000")
     ]
+    # 표가 쓰는 행 id는 전개 경로다 — 저장된 id가 아니다.
+    assert tree["rows"][0]["id"] == "0001"
     assert tree["rows"][0]["releasedRev"] is None
     assert tree["blockedCount"] == 1
 

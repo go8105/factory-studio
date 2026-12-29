@@ -1292,6 +1292,18 @@
           "group": "설계"
         },
         {
+          "path": "bom",
+          "id": "PD-03",
+          "label": "E-BOM 편집",
+          "group": "설계"
+        },
+        {
+          "path": "explode",
+          "id": "PD-04",
+          "label": "BOM 전개·역전개·비교",
+          "group": "설계"
+        },
+        {
           "path": "documents",
           "id": "PD-05",
           "label": "도면·문서 대장",
