@@ -1,0 +1,81 @@
+"""PLM 요청 본문 (DSN-24 F01~F04). 수치는 문자열로 받아 Decimal로 다룬다."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+CODE = r"^[A-Z0-9][A-Z0-9_-]{0,29}$"
+WEIGHT = r"^\d{1,8}(\.\d{1,4})?$"
+Code = Annotated[str, Field(pattern=CODE)]
+DocKind = Literal["DRAWING", "SPEC", "STANDARD", "OTHER"]
+# 배포는 ECO가 한다(F23). 화면에서 옮길 수 있는 것은 작업 중 ⇄ 검토뿐이다.
+DraftStatus = Literal["WORKING", "REVIEW"]
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, str_strip_whitespace=True
+    )
+
+
+class ClassCreate(ApiModel):
+    code: Code
+    name: str = Field(min_length=1, max_length=100)
+    parent_id: int | None = Field(None, alias="parentId")
+
+
+class ClassUpdate(ApiModel):
+    name: str | None = Field(None, min_length=1, max_length=100)
+    parent_id: int | None = Field(None, alias="parentId")
+
+
+class PartCreate(ApiModel):
+    # 부품 번호는 MES·ERP·WMS·QMS 품목 코드의 원천이다(Q1).
+    part_no: Code = Field(alias="partNo")
+    name: str = Field(min_length=1, max_length=200)
+    class_id: int | None = Field(None, alias="classId")
+    unit: str = Field(min_length=1, max_length=10)
+    is_active: bool = Field(True, alias="isActive")
+
+
+class PartUpdate(ApiModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    class_id: int | None = Field(None, alias="classId")
+    unit: str | None = Field(None, min_length=1, max_length=10)
+    is_active: bool | None = Field(None, alias="isActive")
+
+
+class DocumentCreate(ApiModel):
+    doc_no: Code = Field(alias="docNo")
+    title: str = Field(min_length=1, max_length=200)
+    doc_kind: DocKind = Field("DRAWING", alias="docKind")
+
+
+class DocumentUpdate(ApiModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    doc_kind: DocKind | None = Field(None, alias="docKind")
+
+
+class SpecUpdate(ApiModel):
+    """F03 사양 속성. 비우면 '없음'이고, 적지 않은 칸은 그대로 둔다."""
+
+    material: str | None = Field(None, max_length=60)
+    unit_weight_kg: str | None = Field(None, alias="unitWeightKg", pattern=WEIGHT)
+    dimensions: str | None = Field(None, max_length=100)
+    color: str | None = Field(None, max_length=30)
+    surface: str | None = Field(None, max_length=60)
+    spec_note: str | None = Field(None, alias="specNote", max_length=500)
+
+
+class RevisionMove(ApiModel):
+    to: DraftStatus
+
+
+class DocRevisionUpdate(ApiModel):
+    description: str | None = Field(None, max_length=500)
+
+
+class DocumentLink(ApiModel):
+    document_revision_id: int = Field(alias="documentRevisionId")

@@ -31,6 +31,62 @@ import {
 /** 코드 입력 검사. 브라우저의 pattern은 v 플래그라 문자 클래스 안의 '-'를 반드시 escape한다. */
 export const CODE_PATTERN = String.raw`[A-Z0-9][A-Z0-9_\-]{0,29}`;
 
+/** 고른 id를 이름으로 바꾸는 표. 선택 목록을 이미 불러왔으니 서버에 다시 묻지 않는다. */
+export const nameOf = (
+  rows: { id: number; code: string; name: string }[] | undefined,
+  id: number | null,
+) => {
+  if (id == null) return "—";
+  const found = rows?.find((r) => r.id === id);
+  return found ? `${found.name} (${found.code})` : `#${id}`;
+};
+
+/** 다른 기준정보 한 줄을 고르는 선택 상자.
+ *
+ * 공통 엔진의 select는 **글자**를 돌려주는데 여기 값은 id(숫자)라 따로 둔다.
+ * 비운 값은 빈 글자가 아니라 **null**이다 — 상위 분류나 운송사가 없을 수 있다. */
+export function RefSelect({
+  label,
+  value,
+  rows,
+  blank,
+  error,
+  note,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  rows: { id: number; code: string; name: string }[] | undefined;
+  blank: string;
+  error?: string;
+  note?: string;
+  onChange: (id: number | null) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value == null ? "" : String(value)}
+        aria-invalid={!!error}
+        aria-describedby={error || note ? `${id}-error` : undefined}
+        onChange={(event) =>
+          onChange(event.target.value ? Number(event.target.value) : null)
+        }
+      >
+        <option value="">{blank}</option>
+        {(rows ?? []).map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name} ({row.code})
+          </option>
+        ))}
+      </select>
+      {(error || note) && <small id={`${id}-error`}>{error ?? note}</small>}
+    </div>
+  );
+}
+
 /** 입력 칸 한 개. 더 복잡한 입력은 spec.extra로 직접 넣는다. */
 export type MasterField<Draft> =
   | {

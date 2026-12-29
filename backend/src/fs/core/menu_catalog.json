@@ -1281,6 +1281,31 @@
       ]
     },
     {
+      "key": "plm",
+      "name": "PLM",
+      "title": "제품 생애주기",
+      "screens": [
+        {
+          "path": "parts",
+          "id": "PD-02",
+          "label": "설계 품목·리비전",
+          "group": "설계"
+        },
+        {
+          "path": "documents",
+          "id": "PD-05",
+          "label": "도면·문서 대장",
+          "group": "설계"
+        },
+        {
+          "path": "part-classes",
+          "id": "PD-10",
+          "label": "부품 분류",
+          "group": "기준정보"
+        }
+      ]
+    },
+    {
       "key": "hr",
       "name": "HR",
       "title": "인사관리",

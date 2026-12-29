@@ -1,0 +1,301 @@
+"""PLM API (DSN-24). 기준정보(PD-10 부품 분류 · PD-02 설계 품목 · PD-05 도면·문서)와
+그 리비전(사양·상태·문서 연결).
+
+기준정보 셋은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
+리비전 규칙은 `fs.plm.design`이 갖는다 — **배포는 여기 없다**. ECO만 배포한다(1e).
+"""
+
+# 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
+# `_master_routes`가 주석을 글자로 미루면 FastAPI가 그 이름을 모듈에서 찾다 터진다(TMS와 같다).
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel
+
+from fs.common.auth import AuthContext, resolve_auth
+from fs.common.engine import mutation_key
+from fs.common.errors import ApiError
+from fs.common.page import Page
+from fs.plm import design, masters
+from fs.plm.schema import (
+    ClassCreate,
+    ClassUpdate,
+    DocRevisionUpdate,
+    DocumentCreate,
+    DocumentLink,
+    DocumentUpdate,
+    PartCreate,
+    PartUpdate,
+    RevisionMove,
+    SpecUpdate,
+)
+
+router = APIRouter()
+Auth = Annotated[AuthContext, Depends(resolve_auth)]
+IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
+CsrfToken = Annotated[str | None, Header(alias="X-CSRF-Token")]
+
+
+def _values(
+    payload: BaseModel, nullable: frozenset, *, full: bool = False
+) -> dict[str, Any]:
+    """수정은 보낸 칸만, 등록(full)은 적지 않은 칸의 기본값까지 보낸다."""
+    values = payload.model_dump(exclude_unset=not full)
+    # 선택 입력을 비우면 화면이 빈 글자를 보낸다. 빈 칸은 빈 글자가 아니라 '없음'이다.
+    for name in nullable:
+        if values.get(name) == "":
+            values[name] = None
+    if any(v is None for k, v in values.items() if k not in nullable):
+        raise ApiError(400, "VALIDATION_FAILED", "필수 항목은 null로 비울 수 없습니다.")
+    return values
+
+
+def _master_routes(
+    path: str,
+    crud,
+    create_model: type,
+    update_model: type,
+    nullable: frozenset = frozenset(),
+    kind_filter: bool = False,
+) -> None:
+    listing, create, update, delete = crud
+
+    @router.get(path, name=f"list {path}")
+    def list_(
+        context: Auth,
+        offset: int = 0,
+        limit: int = 50,
+        sort: str | None = None,
+        active: bool | None = None,
+        kind: str | None = None,
+    ) -> dict:
+        page = Page(offset, limit).checked()
+        rows, total = listing(
+            context,
+            filters={"kind": kind} if kind_filter else {"active": active},
+            sort=sort,
+            offset=page.offset,
+            limit=page.limit,
+        )
+        return {
+            "data": rows,
+            "page": {"offset": page.offset, "limit": page.limit, "total": total},
+        }
+
+    @router.post(path, status_code=201, name=f"create {path}")
+    def create_(
+        payload: create_model,  # type: ignore[valid-type]
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> dict:
+        key = mutation_key(context, x_csrf_token, idempotency_key)
+        return {"data": create(context, _values(payload, nullable, full=True), key)}
+
+    @router.patch(path + "/{row_id}", name=f"update {path}")
+    def update_(
+        row_id: int,
+        payload: update_model,  # type: ignore[valid-type]
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> dict:
+        key = mutation_key(context, x_csrf_token, idempotency_key)
+        return {"data": update(context, row_id, _values(payload, nullable), key)}
+
+    @router.delete(path + "/{row_id}", status_code=204, name=f"delete {path}")
+    def delete_(
+        row_id: int,
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> Response:
+        delete(context, row_id, mutation_key(context, x_csrf_token, idempotency_key))
+        return Response(status_code=204)
+
+
+_master_routes(
+    "/part-classes",
+    (
+        masters.classes,
+        masters.create_class,
+        masters.update_class,
+        masters.delete_class,
+    ),
+    ClassCreate,
+    ClassUpdate,
+    nullable=frozenset({"parent_id"}),
+)
+_master_routes(
+    "/parts",
+    (masters.parts, masters.create_part, masters.update_part, masters.delete_part),
+    PartCreate,
+    PartUpdate,
+    nullable=frozenset({"class_id"}),
+)
+_master_routes(
+    "/documents",
+    (
+        masters.documents,
+        masters.create_document,
+        masters.update_document,
+        masters.delete_document,
+    ),
+    DocumentCreate,
+    DocumentUpdate,
+    kind_filter=True,
+)
+
+
+# ---- 품목 리비전 (PD-02) ----
+@router.get("/parts/{part_id}/revisions")
+def list_part_revisions(part_id: int, context: Auth) -> dict:
+    return {"data": design.part_revisions(context, part_id)}
+
+
+@router.post("/parts/{part_id}/revisions", status_code=201)
+def post_part_revision(
+    part_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": design.create_part_revision(context, part_id, key)}
+
+
+@router.patch("/part-revisions/{revision_id}")
+def patch_part_revision(
+    revision_id: int,
+    payload: SpecUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": design.update_part_revision(context, revision_id, values, key)}
+
+
+@router.post("/part-revisions/{revision_id}/move")
+def move_part_revision(
+    revision_id: int,
+    payload: RevisionMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": design.move_part_revision(context, revision_id, payload.to, key)}
+
+
+@router.delete("/part-revisions/{revision_id}", status_code=204)
+def remove_part_revision(
+    revision_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> Response:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    design.delete_part_revision(context, revision_id, key)
+    return Response(status_code=204)
+
+
+# ---- 품목 ↔ 문서 연결 (PD-02 문서 탭) ----
+@router.get("/part-revisions/{revision_id}/documents")
+def list_linked_documents(revision_id: int, context: Auth) -> dict:
+    return {"data": design.linked_documents(context, revision_id)}
+
+
+@router.post("/part-revisions/{revision_id}/documents", status_code=201)
+def post_linked_document(
+    revision_id: int,
+    payload: DocumentLink,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": design.link_document(
+            context, revision_id, payload.document_revision_id, key
+        )
+    }
+
+
+@router.delete("/part-revisions/{revision_id}/documents/{link_id}")
+def remove_linked_document(
+    revision_id: int,
+    link_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": design.unlink_document(context, revision_id, link_id, key)}
+
+
+# ---- 문서 리비전 (PD-05) ----
+@router.get("/document-revisions")
+def list_all_document_revisions(context: Auth) -> dict:
+    """문서 연결 고르기용 전체 목록(PD-02 문서 탭)."""
+    return {"data": design.all_document_revisions(context)}
+
+
+@router.get("/documents/{document_id}/revisions")
+def list_document_revisions(document_id: int, context: Auth) -> dict:
+    return {"data": design.document_revisions(context, document_id)}
+
+
+@router.post("/documents/{document_id}/revisions", status_code=201)
+def post_document_revision(
+    document_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": design.create_document_revision(context, document_id, key)}
+
+
+@router.patch("/document-revisions/{revision_id}")
+def patch_document_revision(
+    revision_id: int,
+    payload: DocRevisionUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": design.update_document_revision(
+            context, revision_id, payload.description, key
+        )
+    }
+
+
+@router.post("/document-revisions/{revision_id}/move")
+def move_document_revision(
+    revision_id: int,
+    payload: RevisionMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": design.move_document_revision(context, revision_id, payload.to, key)
+    }
+
+
+@router.delete("/document-revisions/{revision_id}", status_code=204)
+def remove_document_revision(
+    revision_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> Response:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    design.delete_document_revision(context, revision_id, key)
+    return Response(status_code=204)
