@@ -41,7 +41,16 @@ const TONE: Record<PlmCandidate["state"], "normal" | "warning" | "issue"> = {
   BLOCKED: "issue",
 };
 
-export function PlmImport({ base, note }: { base: string; note?: string }) {
+export function PlmImport({
+  base,
+  note,
+  onImported,
+}: {
+  base: string;
+  note?: string;
+  /** 가져온 뒤 그 화면의 목록도 다시 읽는다 — 안 그러면 넣은 품목이 위 표에 안 보인다. */
+  onImported?: () => void;
+}) {
   const [picked, setPicked] = useState<string[]>([]);
   const [done, setDone] = useState<Result>();
   const { data, error, reload } = useApiLists<
@@ -61,6 +70,7 @@ export function PlmImport({ base, note }: { base: string; note?: string }) {
     if (answer) {
       setDone(answer);
       setPicked([]);
+      onImported?.();
     }
   }
 

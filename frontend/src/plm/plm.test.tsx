@@ -612,3 +612,117 @@ it("PD-09 확정한 원가에는 확정·지우기 단추가 없다", async () =
   expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
   expect(screen.queryByRole("button", { name: "지우기" })).toBeNull();
 });
+
+// ── PLM-1g — PD-01 개요 · PD-11 가져가기 현황 · 가져오기 판 ──────────────────
+
+it("PD-11 끈 솔루션 칸은 '안 가져감'이 아니라 '모름'이다", async () => {
+  mount("/plm/takeaway", {
+    [`GET ${P}/takeaway`]: ok({
+      sourceOff: ["wms"],
+      parts: [
+        {
+          partNo: "FG-C100",
+          name: "커넥터 C100",
+          rev: "B",
+          releasedAt: "2026-12-01T00:00:00Z",
+          mes: { localCode: "FG-C100", revision: "A", current: false },
+          erp: { localCode: "FG-C100", revision: "B", current: true },
+          wms: null,
+          bom: null,
+        },
+      ],
+      ecos: [],
+    }),
+  });
+  expect(await screen.findByText("FG-C100")).toBeVisible();
+  // MES는 옛 리비전을 들고 있고, WMS는 꺼져 있어 '모름'이다.
+  expect(screen.getByText(/A 옛 리비전/)).toBeVisible();
+  expect(screen.getByText("모름")).toBeVisible();
+  expect(screen.getByText(/사용하지 않는 솔루션: WMS/)).toBeVisible();
+});
+
+it("PD-01 승인만 끝난 지시를 따로 보여 준다", async () => {
+  mount("/plm/overview", {
+    [`GET ${P}/overview`]: ok({
+      month: "2026-12",
+      partCount: 7,
+      releasedCount: 6,
+      draftCount: 2,
+      documentCount: 3,
+      openEcrCount: 1,
+      openEcoCount: 1,
+      activeProjectCount: 1,
+      overdueGateCount: 0,
+      confirmedCostCount: 0,
+      releasedThisMonth: 0,
+      releasedEcoThisMonth: 0,
+      waitingEcos: [
+        {
+          ecoNo: "ECO-20261229-001",
+          title: "하우징 두께 변경",
+          effectiveOn: "2027-01-10",
+          itemCount: 1,
+        },
+      ],
+    }),
+  });
+  expect(await screen.findByText("ECO-20261229-001")).toBeVisible();
+  expect(screen.getByText("배포 기다리는 지시")).toBeVisible();
+});
+
+it("가져오기 판은 받을 수 없는 단위를 이유와 함께 막는다", async () => {
+  const fetcher = mount("/wms/items", {
+    "GET /api/v1/wms/plm-candidates": ok({
+      sourceOff: null,
+      rows: [
+        {
+          partNo: "RM-PBT",
+          name: "PBT 수지",
+          unit: "KG",
+          rev: "A",
+          releasedAt: null,
+          material: "PBT",
+          dimensions: null,
+          localCode: null,
+          localRevision: null,
+          blockedReason: null,
+          state: "NEW",
+        },
+        {
+          partNo: "RM-TAPE",
+          name: "테이프",
+          unit: "ROLL",
+          rev: "A",
+          releasedAt: null,
+          material: null,
+          dimensions: null,
+          localCode: null,
+          localRevision: null,
+          blockedReason: "단위는 EA, KG 중 하나여야 합니다.",
+          state: "BLOCKED",
+        },
+      ],
+    }),
+    "POST /api/v1/wms/plm-imports": ok({
+      created: 1,
+      updated: 0,
+      same: 0,
+      blocked: 0,
+    }),
+  });
+  expect(await screen.findByLabelText("RM-PBT 고르기")).toBeEnabled();
+  // 받을 수 없는 줄은 고를 수조차 없고, 왜인지 적혀 있다.
+  expect(screen.getByLabelText("RM-TAPE 고르기")).toBeDisabled();
+  expect(screen.getByText(/단위는 EA, KG 중 하나여야 합니다./)).toBeVisible();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "가져올 것 모두 고르기" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "1건 가져오기" }));
+  await waitFor(() =>
+    expect(sent(fetcher, "POST", "/plm-imports")).toHaveLength(1),
+  );
+  expect(
+    JSON.parse(String(sent(fetcher, "POST", "/plm-imports")[0][1]!.body)),
+  ).toEqual({ partNos: ["RM-PBT"] });
+});

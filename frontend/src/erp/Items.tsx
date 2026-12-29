@@ -66,6 +66,7 @@ export function Items() {
   }, [reload]);
   return (
     <Master
+      key={reload}
       id="E-16"
       title="품목"
       path="/api/v1/erp/items"
@@ -75,6 +76,7 @@ export function Items() {
       <PlmImport
         base="/api/v1/erp"
         note="새 품목은 과세로 들어옵니다 — 영세·면세는 바꿔 주세요."
+        onImported={() => setReload((n) => n + 1)}
       />
       <section className="section-block">
         <div className="section-heading">

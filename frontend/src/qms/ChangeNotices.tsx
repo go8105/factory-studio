@@ -638,7 +638,7 @@ export function ChangeNotices() {
           )}
         </div>
       )}
-      <PlmEcoImport />
+      <PlmEcoImport onImported={() => setReload((n) => n + 1)} />
     </div>
   );
 }

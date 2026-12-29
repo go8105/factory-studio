@@ -679,6 +679,7 @@ export function Items() {
       <PlmImport
         base="/api/v1/mes"
         note="재질·색상·단위 중량·규격이 설계 사양에서 따라옵니다."
+        onImported={reload}
       />
     </div>
   );

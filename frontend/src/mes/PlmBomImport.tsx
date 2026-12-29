@@ -25,7 +25,7 @@ type BomCandidate = {
   state: "NEW" | "SAME";
 };
 
-export function PlmBomImport() {
+export function PlmBomImport({ onImported }: { onImported?: () => void }) {
   const [done, setDone] = useState<string>();
   const { data, error, reload } = useLists<
     [{ sourceOff: string | null; rows: BomCandidate[] }]
@@ -42,12 +42,13 @@ export function PlmBomImport() {
       "POST",
       { partNo },
     );
-    if (answer)
-      setDone(
-        answer.created
-          ? `${answer.bom}을(를) 작성 중으로 만들었습니다.`
-          : `${answer.bom}으로 이미 가져온 리비전입니다.`,
-      );
+    if (!answer) return;
+    onImported?.();
+    setDone(
+      answer.created
+        ? `${answer.bom}을(를) 작성 중으로 만들었습니다.`
+        : `${answer.bom}으로 이미 가져온 리비전입니다.`,
+    );
   }
 
   const columns: Column<BomCandidate & { id: string }>[] = [

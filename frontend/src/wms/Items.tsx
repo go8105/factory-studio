@@ -614,6 +614,7 @@ export function Items() {
       <PlmImport
         base="/api/v1/wms"
         note="새 품목은 원자재(LOT 추적 없음)로 들어옵니다 — 완제품은 바꿔 주세요."
+        onImported={reload}
       />
     </div>
   );

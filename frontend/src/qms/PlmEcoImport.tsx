@@ -25,7 +25,7 @@ type EcoCandidate = {
   state: "NEW" | "SAME" | "BLOCKED";
 };
 
-export function PlmEcoImport() {
+export function PlmEcoImport({ onImported }: { onImported?: () => void }) {
   const [kind, setKind] = useState<ChangeType>("MATERIAL");
   const [done, setDone] = useState<string>();
   const { data, error, reload } = useLists<
@@ -43,12 +43,13 @@ export function PlmEcoImport() {
       "POST",
       { ecoNo, changeType: kind },
     );
-    if (answer)
-      setDone(
-        answer.created.length
-          ? `신고 ${answer.created.length}건을 만들었습니다: ${answer.created.join(", ")}`
-          : "이미 신고한 지시입니다.",
-      );
+    if (!answer) return;
+    onImported?.();
+    setDone(
+      answer.created.length
+        ? `신고 ${answer.created.length}건을 만들었습니다: ${answer.created.join(", ")}`
+        : "이미 신고한 지시입니다.",
+    );
   }
 
   const columns: Column<EcoCandidate & { id: string }>[] = [

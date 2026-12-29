@@ -1121,7 +1121,7 @@ export function Boms() {
           )}
         </div>
       )}
-      <PlmBomImport />
+      <PlmBomImport onImported={reload} />
     </div>
   );
 }
