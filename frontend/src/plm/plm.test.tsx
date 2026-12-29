@@ -404,3 +404,44 @@ it("PD-07 MES를 끄면 진행 작업지시는 0건이 아니라 '모름'이다"
   expect(screen.getByText(/MES를 사용하지 않습니다/)).toBeVisible();
   expect(screen.getByText(/PT-TOP/)).toBeVisible();
 });
+
+it("PD-07 품목과 문서의 리비전 id가 겹쳐도 고른 것이 들어간다", async () => {
+  // plm.part_revision과 plm.document_revision은 각자 1번을 갖는다.
+  const fetcher = mount("/plm/changes", {
+    [`GET ${P}/ecos`]: ok({ rows: [eco({ itemCount: 0 })], approvals: {} }),
+    [`GET ${P}/ecrs`]: ok([]),
+    [`GET ${P}/draft-revisions`]: ok([
+      {
+        id: 1,
+        kind: "DOCUMENT",
+        code: "DWG-0001",
+        name: "하우징 도면",
+        rev: "A",
+        status: "WORKING",
+      },
+      {
+        id: 1,
+        kind: "PART",
+        code: "PT-0001",
+        name: "커넥터 하우징",
+        rev: "A",
+        status: "WORKING",
+      },
+    ]),
+    [`GET ${P}/ecos/ECO-20261229-001`]: ok({
+      ...eco({ itemCount: 0 }),
+      items: [],
+      impact: { parents: [], workOrders: {}, sourceOff: null },
+      approval: null,
+    }),
+    [`POST ${P}/ecos/ECO-20261229-001/items`]: ok([]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "대상·영향" }));
+  const select = await screen.findByLabelText("배포할 리비전");
+  fireEvent.change(select, { target: { value: "PART:1" } });
+  fireEvent.click(screen.getByRole("button", { name: "대상 넣기" }));
+  await waitFor(() => expect(sent(fetcher, "POST", "/items")).toHaveLength(1));
+  expect(
+    JSON.parse(String(sent(fetcher, "POST", "/items")[0][1]!.body)),
+  ).toEqual({ partRevisionId: 1 });
+});

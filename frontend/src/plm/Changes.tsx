@@ -48,7 +48,8 @@ export function Changes() {
   const [selected, setSelected] = useState<string>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [create, setCreate] = useState(BLANK);
-  const [target, setTarget] = useState<number | null>(null);
+  // 품목 리비전과 문서 리비전은 **id가 겹친다**(둘 다 1번이 있다). 종류를 붙여 고른다.
+  const [target, setTarget] = useState("");
   const [moving, setMoving] = useState<EcoStatus>();
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
@@ -360,30 +361,38 @@ export function Changes() {
                     className="inline-form"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (target == null) return;
-                      const pickedRow = drafts.find((d) => d.id === target);
-                      if (!pickedRow) return;
+                      if (!target) return;
+                      const [kind, id] = target.split(":");
                       void send(`/ecos/${eco.ecoNo}/items`, "POST", {
-                        [pickedRow.kind === "PART"
+                        [kind === "PART"
                           ? "partRevisionId"
-                          : "documentRevisionId"]: pickedRow.id,
-                      }).then(() => setTarget(null));
+                          : "documentRevisionId"]: Number(id),
+                      }).then(() => setTarget(""));
                     }}
                   >
-                    <RefSelect
-                      label="배포할 리비전"
-                      value={target}
-                      rows={drafts.map((d) => ({
-                        id: d.id,
-                        code: `${d.rev} ${REV_LABEL[d.status]}`,
-                        name: `${d.code} ${d.name}`,
-                      }))}
-                      blank="고르세요"
-                      error={errors.partRevisionId}
-                      note="작업 중·검토 중이고 아직 어느 지시에도 없는 것만 나옵니다."
-                      onChange={setTarget}
-                    />
-                    <button type="submit" disabled={pending || target == null}>
+                    <div className="field">
+                      <label htmlFor="eco-target">배포할 리비전</label>
+                      <select
+                        id="eco-target"
+                        value={target}
+                        onChange={(e) => setTarget(e.target.value)}
+                      >
+                        <option value="">고르세요</option>
+                        {drafts.map((d) => (
+                          <option
+                            key={`${d.kind}:${d.id}`}
+                            value={`${d.kind}:${d.id}`}
+                          >
+                            {d.code} {d.name} ({d.rev} {REV_LABEL[d.status]})
+                          </option>
+                        ))}
+                      </select>
+                      <small>
+                        {errors.partRevisionId ??
+                          "작업 중·검토 중이고 아직 어느 지시에도 없는 것만 나옵니다."}
+                      </small>
+                    </div>
+                    <button type="submit" disabled={pending || !target}>
                       대상 넣기
                     </button>
                   </form>
