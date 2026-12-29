@@ -17,7 +17,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.plm import bom, change, cost, design, masters, project
+from fs.plm import bom, change, cost, design, masters, overview, project
 from fs.plm.schema import (
     BomLineCreate,
     BomLineUpdate,
@@ -645,3 +645,15 @@ def remove_cost_rollup(
     key = mutation_key(context, x_csrf_token, idempotency_key)
     cost.delete_rollup(context, rollup_id, key)
     return Response(status_code=204)
+
+
+# ---- 개요·가져가기 현황 (PD-01·PD-11) ----
+@router.get("/overview")
+def get_overview(context: Auth) -> dict:
+    return {"data": overview.overview(context)}
+
+
+@router.get("/takeaway")
+def get_takeaway(context: Auth) -> dict:
+    """어느 솔루션이 어느 리비전까지 반영했는가. 꺼진 솔루션은 sourceOff에 담는다."""
+    return {"data": overview.takeaway(context)}

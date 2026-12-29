@@ -279,3 +279,12 @@ class IncomingInspectionCreate(ApiModel):
 
 class DefectCountIn(ApiModel):
     defect_count: int = Field(alias="defectCount", ge=0)
+
+
+class PlmEcoImport(ApiModel):
+    """배포 ECO 하나를 품목별 4M 신고로. **4M 구분은 사람이 고른다** — PLM은 모른다."""
+
+    eco_no: str = Field(alias="ecoNo", min_length=1, max_length=30)
+    change_type: Literal["MAN", "MACHINE", "MATERIAL", "METHOD"] = Field(
+        "MATERIAL", alias="changeType"
+    )

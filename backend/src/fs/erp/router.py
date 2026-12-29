@@ -19,6 +19,7 @@ from fs.erp import (
     funds,
     journals,
     overview,
+    plm_parts,
     procurement,
     purchases,
     receipts,
@@ -1834,3 +1835,21 @@ def post_depreciation_run(
 ):
     key = mutation(context, x_csrf_token, idempotency_key)
     return {"data": assets.run_month(context, payload.month, key)}
+
+
+# ---- PLM에서 가져오기 (E-16, DSN-24 Q1) ----
+@router.get("/plm-candidates")
+def list_plm_candidates(context: Auth):
+    """PLM 배포 품목. PLM이 꺼져 있으면 sourceOff='plm'."""
+    return {"data": plm_parts.plm_candidates(context)}
+
+
+@router.post("/plm-imports")
+def post_plm_import(
+    payload: schema.PlmImport,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": plm_parts.import_parts(context, payload.part_nos, key)}

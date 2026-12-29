@@ -10,7 +10,16 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.mes import dashboard, execution, masters, packing, planning, pop_import, service
+from fs.mes import (
+    dashboard,
+    execution,
+    masters,
+    packing,
+    planning,
+    plm_parts,
+    pop_import,
+    service,
+)
 from fs.mes import repository as repo
 from fs.mes.repository import Master
 from fs.mes.schema import (
@@ -42,6 +51,8 @@ from fs.mes.schema import (
     PlanCreate,
     PlanLines,
     PlanUpdate,
+    PlmBomImport,
+    PlmImport,
     ProcessCreate,
     ProcessUpdate,
     ReasonCodeCreate,
@@ -890,3 +901,38 @@ def run_pop_import(
     """POP 미반영 입력을 지금 가져온다. MES 규칙으로 다시 검증해 반영하거나 거부한다."""
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": pop_import.run_import(context, key)}
+
+
+# ---- PLM에서 가져오기 (M-12 품목 · M-15 BOM, DSN-24 Q1·Q4) ----
+@router.get("/plm-candidates")
+def list_plm_candidates(context: Auth):
+    """PLM 배포 품목. PLM이 꺼져 있으면 sourceOff='plm'."""
+    return {"data": plm_parts.plm_candidates(context)}
+
+
+@router.post("/plm-imports")
+def post_plm_import(
+    payload: PlmImport,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": plm_parts.import_parts(context, payload.part_nos, key)}
+
+
+@router.get("/plm-bom-candidates")
+def list_plm_bom_candidates(context: Auth):
+    """배포 E-BOM. 가져오면 **작성 중** 제조 BOM이 된다 — 공정 투입은 생산이 채운다(Q4)."""
+    return {"data": plm_parts.plm_bom_candidates(context)}
+
+
+@router.post("/plm-bom-imports", status_code=201)
+def post_plm_bom_import(
+    payload: PlmBomImport,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": plm_parts.import_bom(context, payload.part_no, key)}

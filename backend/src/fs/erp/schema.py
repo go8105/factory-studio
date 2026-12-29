@@ -778,3 +778,9 @@ class FixedAssetUpdate(ApiModel):
     department_id: int | None = Field(None, alias="departmentId", gt=0)
     status: AssetStatus | None = None
     disposed_on: date | None = Field(None, alias="disposedOn")
+
+
+class PlmImport(ApiModel):
+    """PLM에서 가져올 부품 번호들 (DSN-24 Q1). 이미 같은 리비전이면 그대로 둔다."""
+
+    part_nos: list[str] = Field(alias="partNos", min_length=1, max_length=200)

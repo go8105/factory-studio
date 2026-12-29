@@ -403,3 +403,15 @@ class InspectionItemUpdate(ApiModel):
     upper_limit: str | None = Field(None, alias="upperLimit", pattern=AMOUNT)
     unit: str | None = Field(None, min_length=1, max_length=10)
     is_active: bool | None = Field(None, alias="isActive")
+
+
+class PlmImport(ApiModel):
+    """PLM에서 가져올 부품 번호들 (DSN-24 Q1). 이미 같은 리비전이면 그대로 둔다."""
+
+    part_nos: list[str] = Field(alias="partNos", min_length=1, max_length=200)
+
+
+class PlmBomImport(ApiModel):
+    """배포 E-BOM 한 건. 가져오면 **작성 중** 제조 BOM이 된다(Q4)."""
+
+    part_no: str = Field(alias="partNo", min_length=1, max_length=40)

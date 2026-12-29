@@ -160,3 +160,9 @@ class LotHoldCreate(ApiModel):
     source: HoldSource = "MANUAL"
     source_ref: str | None = Field(None, alias="sourceRef", max_length=60)
     reason: str = Field(min_length=2, max_length=300)
+
+
+class PlmImport(ApiModel):
+    """PLM에서 가져올 부품 번호들 (DSN-24 Q1). 이미 같은 리비전이면 그대로 둔다."""
+
+    part_nos: list[str] = Field(alias="partNos", min_length=1, max_length=200)

@@ -10,7 +10,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.qms import service
+from fs.qms import plm_changes, service
 from fs.qms.schema import (
     CalibrationCreate,
     CapaCreate,
@@ -36,6 +36,7 @@ from fs.qms.schema import (
     InspectionUpdate,
     NcrCreate,
     NcrUpdate,
+    PlmEcoImport,
     ScarCreate,
     ScarRespond,
     SpecCreate,
@@ -921,3 +922,21 @@ def patch_defect_count(
             context, inspection_id, payload.model_dump(), _mutation(context, csrf, key)
         )
     )
+
+
+# ---- PLM에서 가져오기 (Q-12, DSN-24 Q3) ----
+@router.get("/plm-candidates")
+def list_plm_candidates(context: Auth):
+    """배포 ECO 후보. PLM이 꺼져 있으면 sourceOff='plm'."""
+    return {"data": plm_changes.plm_candidates(context)}
+
+
+@router.post("/plm-imports", status_code=201)
+def post_plm_import(
+    payload: PlmEcoImport,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": plm_changes.import_eco(context, payload.model_dump(), key)}

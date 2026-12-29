@@ -17,6 +17,7 @@ from fs.wms import (
     issues,
     labels,
     picks,
+    plm_parts,
     pop_import,
     receiving,
     reservations,
@@ -71,6 +72,7 @@ from fs.wms.schema import (
     LotHoldCreate,
     LotUpdate,
     ManualType,
+    PlmImport,
     SourceKind,
     SourceSync,
     WarehouseCreate,
@@ -1162,3 +1164,21 @@ def run_pop_import(
 ) -> dict[str, object]:
     """POP 미반영 입력을 지금 가져온다. WMS 규칙으로 다시 검증해 반영하거나 거부한다."""
     return {"data": pop_import.run_import(context, _mutation(context, csrf, key))}
+
+
+# ---- PLM에서 가져오기 (W-07, DSN-24 Q1) ----
+@router.get("/plm-candidates")
+def list_plm_candidates(context: Auth):
+    """PLM 배포 품목. PLM이 꺼져 있으면 sourceOff='plm'."""
+    return {"data": plm_parts.plm_candidates(context)}
+
+
+@router.post("/plm-imports")
+def post_plm_import(
+    payload: PlmImport,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": plm_parts.import_parts(context, payload.part_nos, key)}
