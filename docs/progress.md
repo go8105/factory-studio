@@ -1,3 +1,54 @@
+# 2026-12-29 PLM-1a — 제품 생애주기 DB (DB만, 화면 없음)
+
+Claude Code. 브랜치 `plm-1a`(main `56ca9b00` 기준). **W4(설계·영업)의 첫 솔루션.** DSN-24 설계를
+그대로 옮겼다. 전체 **315 → 331표**(plm 16), 칼럼 3,805, FK 796 → **835**, 제약 2,270 → **2,358**.
+schema **v0.38.0 → v0.39.0**. 마이그레이션 **`plm1`**(141문, down `tms1`).
+
+## 한 것
+- `tools/apply_plm1.py` — 목표 설계의 plm 16표를 제품 설계로 옮긴다. 본보기는 `apply_tms1.py`. 멱등.
+- 마이그레이션 `plm1`(`tools/build_migration.py` 생성).
+- 모듈 키 `plm` — `core.workspace_module`·`core.app_review`의 CHECK와 `fs/common/modules.py`.
+- **`erp.item`에 `plm_part_no`·`plm_revision`과 짝 CHECK** — 설계서 §4-2가 안 적은 것.
+- `schema.json`·`DB설계서.xlsx`·ERD(`plm.mmd` 신설, 14 → 15편, `erp.mmd`도 갱신)를 같은 작업에서(AGENTS §4).
+
+## 표 16개
+`plm.part_class`(부품 분류) · `plm.part`(설계 품목) · `plm.part_revision`(품목 리비전) ·
+`plm.document`(도면·문서) · `plm.document_revision`(문서 리비전) · `plm.part_document`(품목 문서 연결) ·
+`plm.bom_line`(E-BOM 구성) · `plm.substitute`(대체 부품) · `plm.ecr`(설계 변경 요청) ·
+`plm.eco`(설계 변경 지시) · `plm.eco_item`(변경 대상) · `plm.project`(개발 프로젝트) ·
+`plm.gate`(단계 게이트) · `plm.gate_deliverable`(게이트 산출물) · `plm.cost_rollup`(설계 원가) ·
+`plm.cost_rollup_line`(설계 원가 명세).
+
+**PLM은 업무 스키마 밖을 참조하지 않는다.** FK 39개는 전부 plm 안과 `core.data_generation`뿐이다
+(격리 R1~R6 오류 0). ERP 표준 단가·MES 진행 작업지시는 조회 스냅샷이고, 배포 리비전은 각 솔루션이
+"PLM에서 가져오기"로 받는다(DSN-24 Q1).
+
+## 받는 쪽 칸은 ERP만 빠져 있었다
+배포 리비전을 누가 어디까지 가져갔는지(F42)를 알려면 받는 쪽에 번호·리비전을 적어 둬야 한다.
+`mes.item`·`wms.item`의 `plm_part_no`·`plm_revision`, `mes.bom_version.plm_bom_ref`,
+`qms.change_notice.plm_eco_no`는 **그 솔루션을 만들 때 이미 들어가 있었다**(w2a1·w2b1).
+`erp.item`만 빠져 있어서 `plm1`에 같이 넣었다 — 1g로 미뤘다면 `plm2`가 필요했을 것이다
+(CMMS가 nullability를 빠뜨려 `cmms2`를 만든 것과 같은 자리다).
+
+설계서 §4-2는 "다른 스키마 변경 1건"이라고 적었다. **설계서가 틀렸고 목표 스키마가 맞았다** —
+`schema-target.json`에는 그 두 칸과 짝 CHECK가 들어 있었다. 설계서 본문보다 목표 스키마를 믿는다.
+
+## 모듈 키 하나가 시드 한 줄이다
+`MODULE_KEYS`에 `plm`이 들어가면서 공간마다 `core.workspace_module`이 14 → **15행**이 된다.
+시드 행 수 상수는 세 곳 모두 `len(MODULE_KEYS)`로 적혀 있어 손댈 곳이 없었다(TMS-1a가 그렇게 고쳐 뒀다).
+`SEED_VERSION`은 **올리지 않았다** — PLM 시드는 1g 몫이고, 그때 한 번에 올린다.
+
+## 검증
+- `npm run db:validate` 오류 0 · 격리 R1~R6 오류 0(331표·835 FK) · 도구 테스트 143건 통과.
+- 새 DB에 **upgrade head → DDL 대조 0**(sha `12b8a498`), 기대값과 실제가 표 331·칼럼 3,805·FK 835로 일치.
+- 시드를 깔고 **`plm1`만 되돌렸다 다시 올리기**: 모듈 행 15 → 14 → plm 표 0 → `erp.item` 칸 0 → 다시 올려 DDL 대조 0.
+- 깨끗한 DB에서 템플릿 생성 후 시드 검증 **V1~V13 통과**(모듈 행 15).
+- 로컬 개발 DB를 `plm1`로 올리고 템플릿을 다시 만들었다(공간 396 / 세대 407, 모듈 행 15).
+- 로컬 CI 1~5단계 전 단계 통과(`fs_plm1a_ci_test`, 새 DB): pytest **3,117 통과·56 생략·0 실패**(28분40초) + perf 1, vitest **976**/117파일, db:validate 0·격리 R1~R6 0, **CI 방식 왕복**(데이터 비우고 `downgrade base` → `upgrade head`) DDL 대조 0(sha `12b8a498`).
+
+## 화면에 나타나는 변화는 없다
+런처에도 내 공간 토글에도 PLM이 없다. 1a는 DB만이고, 보이는 것은 **1c 품목·문서**부터다.
+
 # 2026-12-29 CMMS 런처 타일 — 만들어 두고 켜지 않은 솔루션
 
 Claude Code. 브랜치 `tms-1h`, 커밋 `8f0b2ee0`. **코드·DB 변경 없음, 화면 추가 없음.**

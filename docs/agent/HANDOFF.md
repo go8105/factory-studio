@@ -1,3 +1,15 @@
+## 2026-12-29 PLM-1a — 제품 생애주기 DB (다음: PLM-1b 교차 조회 계약)
+
+- **브랜치**: `plm-1a` (main `56ca9b00` 기준). **담당**: Claude Code. **마이그레이션 `plm1` · 시드 행 변화는 모듈 키 1행뿐 · 화면 없음.**
+- **끝난 것**: `tools/apply_plm1.py` · 마이그레이션 `plm1`(141문, down `tms1`) · 모듈 키 `plm` · `erp.item`의 `plm_part_no`·`plm_revision` · schema.json v0.39.0 · ERD `plm.mmd` 신설(15편) · DB설계서. **315 → 331표, FK 835.** 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **PLM-1b 교차 조회 계약** — ERP `standard_costs(item_codes)` · MES `open_work_orders_by_item(item_codes)` · MES·ERP·WMS·QMS `plm_imports()` · PLM 제공 4종(`released_parts`·`released_bom`·`eco_releases`·`monthly_summary`). 단계표는 DSN-24 §7-2에 새로 넣었다.
+- **주의**:
+  - **설계서 §4-2보다 `schema-target.json`을 믿는다.** 설계서는 "다른 스키마 변경 1건"이라고 적었지만 목표 스키마에는 `erp.item`의 PLM 칸 둘과 짝 CHECK가 들어 있었다. 다음 솔루션(CRM·SCM·ELB·RWS·EIP)도 착수 전에 **목표 스키마에서 그 솔루션 밖 변경을 먼저 긁어** 볼 것 — `erp.partner.crm_account_code`·`erp.sales_plan.scm_forecast_ref`·`erp.quotation.crm_quote_request_no`가 같은 식으로 기다리고 있다.
+  - **목표 스키마에는 PLM과 무관한 대기분도 섞여 있다**(`core.workspace_membership`·`core.workspace_invitation`·`core.team_creation_receipt`·`erp.approval_policy`·`erp.approval_evidence`, `core.app_user.subject_key` 등). apply 스크립트는 그 솔루션 것만 옮긴다.
+  - **제약·관계는 current 배열 끝에 붙인다.** 순번이 곧 DB 제약 이름이라 목표 쪽 순번과 다르다(목표에서 plm 제약은 1987~2073인데 제품에서는 2270~2356이 됐다). 끼워 넣으면 기존 DB와 어긋난다.
+  - **되돌리기는 모듈 키 행을 지우고 올리기는 넣지 않는다.** 그래서 `downgrade -1` 뒤 `upgrade head`를 하면 템플릿의 모듈 행이 15 → 14로 줄어든 채 남아 시드 검증 V1이 걸린다. 왕복 시험은 **깨끗한 DB**에서 다시 깔아 확인할 것.
+  - **`SEED_VERSION`은 아직 안 올렸다.** PLM 시드는 1g 몫이다. 1g에서 올리지 않으면 운영 템플릿이 묵은 채 남는다.
+
 ## 2026-12-29 TMS-1h — ERP 납품 확인 고리 (다음: 사용자 지정 대기)
 
 - **브랜치**: `tms-1h` (main `17e38e3b` 기준). **담당**: Claude Code. **마이그레이션 0건 · 시드 0행 · 메뉴 219 그대로 · 화면 추가 없음.**

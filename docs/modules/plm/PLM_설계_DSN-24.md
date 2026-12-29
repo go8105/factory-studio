@@ -189,3 +189,20 @@
 | Q3·Q4 | **ECR → ECO → 승인 → 배포, 배포는 QMS 4M 후보, GW는 배지. PLM은 E-BOM까지, 제조 BOM은 MES** |
 | Q5·Q6 | **개발 프로젝트·단계 게이트, 설계 원가 롤업 포함** |
 | Q7 | 범위 20/24(제외: 파일·M-BOM·PPAP·CAD) |
+
+### 7-2. 단계 (2026-12-29)
+
+| 단계 | 범위 |
+|---|---|
+| **1a DB** | 마이그레이션 `plm1`(plm 16표 + `core.workspace_module`·`core.app_review` 모듈 키 CHECK에 'plm' + **`erp.item`의 `plm_part_no`·`plm_revision`**), `fs/common/modules.py`에 `plm`, schema.json·ERD·DB설계서 갱신 |
+| **1b 교차 조회 계약** | ERP `standard_costs(item_codes)` 신설 · MES `open_work_orders_by_item(item_codes)` 신설 · MES·ERP·WMS·QMS `plm_imports()` 신설 · PLM 제공 4종(`released_parts`·`released_bom`·`eco_releases`·`monthly_summary`) |
+| **1c 품목·문서** | PD-02 설계 품목·리비전 · PD-05 도면·문서 대장 · PD-10 부품 분류 (PLM 솔루션 개통) |
+| **1d E-BOM** | PD-03 E-BOM 편집·대체 부품 · PD-04 전개·역전개·비교 |
+| **1e 설계 변경** | PD-06 설계 변경 요청 · PD-07 설계 변경 지시(ECO 승인·배포, GW 배지) |
+| **1f 프로젝트·원가** | PD-08 개발 프로젝트·게이트 · PD-09 설계 원가 롤업 |
+| **1g 가져오기 고리·현황·시드** | MES 품목·BOM 가져오기 · ERP·WMS·QMS 품목 가져오기 · QMS 4M 후보 · PD-11 가져가기 현황 · PD-01 개요 · 시드·도움말·런처 타일 |
+
+> **1g가 PLM 밖 화면 넷을 건드린다**(Q1). 11화면 외의 일이라 TMS보다 1g가 무겁다.
+
+#### 1a가 설계서보다 더 한 것
+§4-2는 "다른 스키마 변경 1건"(모듈 키)이라고 적었지만 **`erp.item`에 `plm_part_no`·`plm_revision`이 필요하다**(DSN-90). `mes.item`·`wms.item`·`mes.bom_version`·`qms.change_notice`의 PLM 칸은 그 솔루션을 만들 때 이미 들어갔고 ERP만 빠져 있었다. 1g로 미루면 `plm2`를 따로 만들어야 하므로 1a에서 같이 넣었다.
