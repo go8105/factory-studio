@@ -13,6 +13,7 @@ import {
   useDiscardGuard,
   type Column,
 } from "../shared/components";
+import { PlmImport } from "../shared/PlmImport";
 import {
   changed,
   fieldErrors,
@@ -675,6 +676,10 @@ export function Items() {
           )}
         </div>
       )}
+      <PlmImport
+        base="/api/v1/mes"
+        note="재질·색상·단위 중량·규격이 설계 사양에서 따라옵니다."
+      />
     </div>
   );
 }

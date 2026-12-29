@@ -1286,6 +1286,12 @@
       "title": "제품 생애주기",
       "screens": [
         {
+          "path": "overview",
+          "id": "PD-01",
+          "label": "PLM 개요",
+          "group": "개요"
+        },
+        {
           "path": "parts",
           "id": "PD-02",
           "label": "설계 품목·리비전",
@@ -1332,6 +1338,12 @@
           "id": "PD-09",
           "label": "설계 원가",
           "group": "개발"
+        },
+        {
+          "path": "takeaway",
+          "id": "PD-11",
+          "label": "가져가기 현황",
+          "group": "연계"
         },
         {
           "path": "part-classes",

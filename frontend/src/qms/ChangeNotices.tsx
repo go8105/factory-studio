@@ -1,5 +1,5 @@
 // Q-12 4M 변경 — 신고 → 승인·반려 → 초품 검사 합격 → 확인 완료 (DSN-14 F06).
-// PLM ECO 가져오기는 PLM 솔루션이 아직 없어 넣지 않았다. 직접 신고로 전 과정이 돈다.
+// PLM 배포 ECO를 4M 신고 후보로 받는다(DSN-24 Q3, PlmEcoImport). 직접 신고로도 전 과정이 돈다.
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../app/session";
@@ -15,6 +15,7 @@ import {
   useDiscardGuard,
   type Column,
 } from "../shared/components";
+import { PlmEcoImport } from "./PlmEcoImport";
 import {
   CHANGE_TYPE,
   CN_STATUS,
@@ -637,6 +638,7 @@ export function ChangeNotices() {
           )}
         </div>
       )}
+      <PlmEcoImport />
     </div>
   );
 }

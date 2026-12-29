@@ -45,14 +45,14 @@ it("계층·연관 시스템 참조가 모두 존재한다", () => {
     ).toEqual([]);
   }
 });
-it("운영이 아닌 6개는 모두 예정이고 운영 CMMS·POP·TMS는 제외한다", () => {
+it("운영이 아닌 5개는 모두 예정이고 운영 CMMS·POP·TMS·PLM은 제외한다", () => {
   const planned = systems.systems.filter((s) => s.status === "planned");
-  expect(planned).toHaveLength(6);
+  expect(planned).toHaveLength(5);
   expect(
     planned
       .map((s) => ("order" in s ? (s.order ?? 0) : 0))
       .sort((a, b) => a - b),
-  ).toEqual([5, 6, 7, 8, 9, 11]);
+  ).toEqual([6, 7, 8, 9, 11]);
   expect(systems.fields).toHaveLength(5);
   expect(systems.systems.every((s) => systems.fields.includes(s.field))).toBe(
     true,

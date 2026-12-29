@@ -483,3 +483,58 @@ export type CostRollupDetail = CostRollup & { lines: CostLine[] };
 /** 금액은 천 단위로 끊어 보여 준다. 소수 둘째 자리는 버리지 않고 반올림하지 않는다. */
 export const won = (amount: string | null) =>
   amount === null ? "—" : Number(amount).toLocaleString("ko-KR") + "원";
+
+// ── 개요·가져가기 현황 (PD-01·PD-11) ────────────────────────────────────────
+
+export type PlmOverview = {
+  month: string;
+  partCount: number;
+  releasedCount: number;
+  draftCount: number;
+  documentCount: number;
+  openEcrCount: number;
+  openEcoCount: number;
+  activeProjectCount: number;
+  overdueGateCount: number;
+  confirmedCostCount: number;
+  releasedThisMonth: number;
+  releasedEcoThisMonth: number;
+  /** 승인까지 끝났는데 아직 배포하지 않은 지시. */
+  waitingEcos: {
+    ecoNo: string;
+    title: string;
+    effectiveOn: string | null;
+    itemCount: number;
+  }[];
+};
+
+/** 한 솔루션이 가져간 자리. null이면 안 가져갔거나(칸이 비었거나) 그 솔루션이 꺼져 있다. */
+export type TakeawayMark = {
+  localCode: string;
+  revision: string | null;
+  /** 지금 배포 리비전과 같은가. 다르면 옛 리비전을 들고 있는 것이다. */
+  current: boolean;
+};
+export type TakeawayPart = {
+  partNo: string;
+  name: string;
+  rev: string;
+  releasedAt: string | null;
+  mes: TakeawayMark | null;
+  erp: TakeawayMark | null;
+  wms: TakeawayMark | null;
+  bom: TakeawayMark | null;
+};
+export type TakeawayEco = {
+  ecoNo: string;
+  title: string;
+  releasedAt: string | null;
+  partCount: number;
+  noticeCodes: string[];
+};
+export type Takeaway = {
+  /** 꺼진 솔루션. 그 칸은 0이 아니라 '모름'이다. */
+  sourceOff: string[];
+  parts: TakeawayPart[];
+  ecos: TakeawayEco[];
+};

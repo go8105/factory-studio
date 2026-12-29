@@ -2,6 +2,7 @@
 // WMS 품목은 WMS가 소유한다(FS-013 D1). 코드는 MES·ERP와 같게 두지만 연결되지 않는다. 완제품만 LOT을 추적한다(D16).
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../shared/api";
+import { PlmImport } from "../shared/PlmImport";
 import {
   Badge,
   DataTable,
@@ -610,6 +611,10 @@ export function Items() {
           )}
         </div>
       )}
+      <PlmImport
+        base="/api/v1/wms"
+        note="새 품목은 원자재(LOT 추적 없음)로 들어옵니다 — 완제품은 바꿔 주세요."
+      />
     </div>
   );
 }

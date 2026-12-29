@@ -105,18 +105,24 @@
       "abbr": "PLM",
       "name": "제품 생애주기",
       "layer": "제품/영업",
-      "status": "planned",
-      "to": null,
-      "summary": "설계 BOM·도면·설계 변경(ECO)의 원천",
-      "receives": [],
+      "status": "implemented",
+      "to": "/plm",
+      "summary": "설계 품목·리비전과 E-BOM, 설계 변경(ECO)으로만 열리는 배포",
+      "receives": [
+        "ERP 표준 단가 → 설계 원가",
+        "MES 진행 작업지시 → 변경 영향"
+      ],
       "gives": [
-        "품목·BOM 개정 → MES 기준정보·BOM"
+        "배포 리비전 → MES·ERP·WMS 품목",
+        "배포 E-BOM → MES 제조 BOM",
+        "배포 ECO → QMS 4M 변경 신고"
       ],
       "rel": [
         "mes",
-        "erp"
+        "erp",
+        "wms",
+        "qms"
       ],
-      "order": 5,
       "field": "영업·제품"
     },
     {

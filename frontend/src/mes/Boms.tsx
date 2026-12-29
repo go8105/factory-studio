@@ -12,6 +12,7 @@ import {
   type Column,
 } from "../shared/components";
 import { ApiError } from "../shared/api";
+import { PlmBomImport } from "./PlmBomImport";
 import {
   fieldErrors,
   MesOrder,
@@ -1120,6 +1121,7 @@ export function Boms() {
           )}
         </div>
       )}
+      <PlmBomImport />
     </div>
   );
 }

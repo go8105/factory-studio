@@ -70,6 +70,12 @@ export const solutions = [
     to: "/tms",
   },
   {
+    key: "plm",
+    name: "제품 생애주기",
+    description: "설계 품목·리비전과 E-BOM, 설계 변경으로만 열리는 배포",
+    to: "/plm",
+  },
+  {
     key: "gw",
     name: "그룹웨어",
     description: "기안·순차 결재에서 게시·정정 기록까지",
@@ -233,6 +239,19 @@ function AppIcon({ kind }: { kind: (typeof solutions)[number]["key"] }) {
             strokeWidth="3"
             strokeLinecap="round"
           />
+        </>
+      ) : kind === "plm" ? (
+        <>
+          <path d="M11 6h18l8 8v28H11Z" fill="#5d6f7e" />
+          <path d="M29 6v8h8Z" fill="#a0a6af" />
+          <path
+            d="M17 24h14M17 31h14M17 17h6"
+            fill="none"
+            stroke="var(--surface)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx="34" cy="34" r="7" fill="#a69574" />
         </>
       ) : kind === "wms" ? (
         <>

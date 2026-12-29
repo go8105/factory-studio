@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "../app/session";
 import { ErrorNotice } from "../shared/components";
+import { PlmImport } from "../shared/PlmImport";
 import { Master, allRows, type InputField, type Row } from "./Master";
 const fields: InputField[] = [
   { key: "itemCode", label: "품목 코드", maxLength: 40 },
@@ -71,6 +72,10 @@ export function Items() {
       fields={fields}
       note="MES 품목과 독립 — 이 품목은 ERP 전용입니다. MES 품목과 코드가 같아도 별개 데이터입니다. 표준 판매가는 거래처별 단가와 단가 그룹이 모두 없을 때 쓰는 마지막 단가이고, 무형 품목처럼 재고를 잡지 않는 것은 재고 관리를 끕니다."
     >
+      <PlmImport
+        base="/api/v1/erp"
+        note="새 품목은 과세로 들어옵니다 — 영세·면세는 바꿔 주세요."
+      />
       <section className="section-block">
         <div className="section-heading">
           <h2>품목별 단위환산</h2>
