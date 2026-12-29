@@ -1322,6 +1322,18 @@
           "group": "설계 변경"
         },
         {
+          "path": "projects",
+          "id": "PD-08",
+          "label": "개발 프로젝트·게이트",
+          "group": "개발"
+        },
+        {
+          "path": "costs",
+          "id": "PD-09",
+          "label": "설계 원가",
+          "group": "개발"
+        },
+        {
           "path": "part-classes",
           "id": "PD-10",
           "label": "부품 분류",

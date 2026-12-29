@@ -445,3 +445,170 @@ it("PD-07 품목과 문서의 리비전 id가 겹쳐도 고른 것이 들어간�
     JSON.parse(String(sent(fetcher, "POST", "/items")[0][1]!.body)),
   ).toEqual({ partRevisionId: 1 });
 });
+
+// ── PLM-1f — PD-08 개발 프로젝트·게이트 · PD-09 설계 원가 ────────────────────
+
+const gate = (over: Record<string, unknown> = {}) => ({
+  id: 80,
+  projectId: 90,
+  gateKind: "PLAN",
+  seq: 1,
+  plannedOn: "2026-02-04",
+  status: "OPEN",
+  decidedAt: null,
+  note: null,
+  deliverables: [],
+  ...over,
+});
+const project = (over: Record<string, unknown> = {}) => ({
+  id: 90,
+  projectNo: "PRJ-20261229-001",
+  name: "커넥터 신제품",
+  targetPartId: null,
+  targetPartNo: null,
+  targetPartName: null,
+  ownerName: "설계 가",
+  startOn: "2026-01-05",
+  targetOn: "2026-05-05",
+  status: "ACTIVE",
+  passedCount: 0,
+  currentGate: "PLAN",
+  ...over,
+});
+const GATES = [
+  gate({
+    deliverables: [
+      {
+        id: 100,
+        gateId: 80,
+        seq: 1,
+        name: "개발 기획서",
+        isRequired: true,
+        doneAt: null,
+        documentRevisionId: null,
+        docNo: null,
+        docTitle: null,
+        docRev: null,
+      },
+    ],
+  }),
+  gate({ id: 81, gateKind: "DESIGN", seq: 2, plannedOn: "2026-03-06" }),
+  gate({ id: 82, gateKind: "PROTO", seq: 3, plannedOn: "2026-04-05" }),
+  gate({ id: 83, gateKind: "MASS", seq: 4, plannedOn: "2026-05-05" }),
+];
+
+it("PD-08 판정한 게이트의 산출물은 잠긴다", async () => {
+  mount("/plm/projects", {
+    [`GET ${P}/projects`]: ok([project({ passedCount: 1 })]),
+    [`GET ${P}/projects/90`]: ok({
+      ...project({ passedCount: 1, currentGate: "DESIGN" }),
+      gates: [
+        { ...GATES[0], status: "PASSED", decidedAt: "2026-02-04T01:00:00Z" },
+        ...GATES.slice(1),
+      ],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "게이트" }));
+  const plan = await screen.findByLabelText("기획");
+  // 통과한 게이트에는 판정 단추도, 산출물 체크상자도 없다.
+  expect(within(plan).queryByRole("button", { name: "통과" })).toBeNull();
+  expect(within(plan).queryByRole("checkbox")).toBeNull();
+  expect(
+    within(await screen.findByLabelText("설계")).getByRole("button", {
+      name: "통과",
+    }),
+  ).toBeVisible();
+});
+
+it("PD-08 불합격은 사유를 적어야 누를 수 있다", async () => {
+  mount("/plm/projects", {
+    [`GET ${P}/projects`]: ok([project()]),
+    [`GET ${P}/projects/90`]: ok({ ...project(), gates: GATES }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "게이트" }));
+  const plan = await screen.findByLabelText("기획");
+  fireEvent.click(within(plan).getByRole("button", { name: "불합격" }));
+  const note = await screen.findByLabelText("불합격 사유");
+  expect(screen.getByRole("button", { name: "불합격 확정" })).toBeDisabled();
+  fireEvent.change(note, { target: { value: "자료 부족" } });
+  expect(screen.getByRole("button", { name: "불합격 확정" })).toBeEnabled();
+});
+
+const rollup = (over: Record<string, unknown> = {}) => ({
+  id: 110,
+  partRevisionId: 20,
+  partId: 10,
+  partNo: "PT-0001",
+  partName: "커넥터 하우징",
+  rev: "A",
+  revStatus: "WORKING",
+  version: 1,
+  status: "draft",
+  materialCost: "6980.00",
+  currency: "KRW",
+  missingPriceCount: 1,
+  calculatedAt: "2026-12-29T01:00:00Z",
+  confirmedAt: null,
+  lineCount: 3,
+  ...over,
+});
+
+it("PD-09 단가 없는 부품은 0원이 아니라 '단가 없음'이다", async () => {
+  mount("/plm/costs", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/cost-rollups`]: ok([rollup()]),
+    [`GET ${P}/cost-rollups/110`]: ok({
+      ...rollup(),
+      lines: [
+        {
+          id: 1,
+          partId: 11,
+          partNo: "RM-PBT",
+          name: "PBT 수지",
+          unit: "KG",
+          level: 1,
+          extendedQty: "2.000000",
+          unitCost: "3400.0000",
+          cost: "6800.00",
+        },
+        {
+          id: 2,
+          partId: 12,
+          partNo: "PT-NEW",
+          name: "신규 부품",
+          unit: "EA",
+          level: 1,
+          extendedQty: "1.000000",
+          unitCost: null,
+          cost: null,
+        },
+      ],
+    }),
+  });
+  await pick("설계 품목", PART_OPTION, "10");
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("단가 없음")).toBeVisible();
+  expect(
+    screen.getByText(/단가 없는 부품 1건은 합에서 빠졌습니다/),
+  ).toBeVisible();
+  // 목록과 명세 양쪽에 같은 재료비가 선다.
+  expect(screen.getAllByText("6,980원").length).toBeGreaterThan(0);
+});
+
+it("PD-09 확정한 원가에는 확정·지우기 단추가 없다", async () => {
+  mount("/plm/costs", {
+    [`GET ${P}/parts`]: ok(PARTS),
+    [`GET ${P}/parts/10/cost-rollups`]: ok([
+      rollup({ status: "confirmed", confirmedAt: "2026-12-29T02:00:00Z" }),
+    ]),
+    [`GET ${P}/cost-rollups/110`]: ok({
+      ...rollup({ status: "confirmed", confirmedAt: "2026-12-29T02:00:00Z" }),
+      lines: [],
+    }),
+  });
+  await pick("설계 품목", PART_OPTION, "10");
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect((await screen.findAllByText("확정")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "지우기" })).toBeNull();
+});

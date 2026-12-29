@@ -181,7 +181,7 @@ export const CHANGE_TONE: Record<
 
 /** 품목 → 리비전 두 단계 고르기. PD-03·PD-04가 같은 틀을 쓴다. */
 export function usePicker() {
-  const { data } = useLists<[Part[]]>(["/parts?limit=200"]);
+  const { data, error } = useLists<[Part[]]>(["/parts?limit=200"]);
   const parts = data?.[0] ?? [];
   const [partId, setPart] = useState<number | null>(null);
   const [revisionId, setRevisionId] = useState<number | null>(null);
@@ -191,6 +191,8 @@ export function usePicker() {
   const revisions = partId ? (loaded.data?.[0] ?? []) : [];
   return {
     parts,
+    /** 품목 목록의 오류. PLM을 꺼 두면 여기서 먼저 드러난다. */
+    error,
     partId,
     setPartId: (id: number | null) => {
       setPart(id);
@@ -357,3 +359,127 @@ export type EcoList = {
     { documentNo: string; status: string } | null
   > | null;
 };
+
+// ── 개발 프로젝트·게이트 (PD-08) ─────────────────────────────────────────────
+
+export type ProjectStatus = "ACTIVE" | "ON_HOLD" | "DONE" | "CANCELLED";
+export const PROJECT_LABEL: Record<ProjectStatus, string> = {
+  ACTIVE: "진행",
+  ON_HOLD: "보류",
+  DONE: "완료",
+  CANCELLED: "취소",
+};
+export const PROJECT_TONE: Record<
+  ProjectStatus,
+  "normal" | "warning" | "issue"
+> = {
+  ACTIVE: "normal",
+  ON_HOLD: "warning",
+  DONE: "normal",
+  CANCELLED: "issue",
+};
+
+export type GateKind = "PLAN" | "DESIGN" | "PROTO" | "MASS";
+export const GATE_LABEL: Record<GateKind, string> = {
+  PLAN: "기획",
+  DESIGN: "설계",
+  PROTO: "시작",
+  MASS: "양산 승인",
+};
+export type GateStatus = "OPEN" | "PASSED" | "FAILED";
+export const GATE_STATUS_LABEL: Record<GateStatus, string> = {
+  OPEN: "열림",
+  PASSED: "통과",
+  FAILED: "불합격",
+};
+export const GATE_TONE: Record<GateStatus, "normal" | "warning" | "issue"> = {
+  OPEN: "warning",
+  PASSED: "normal",
+  FAILED: "issue",
+};
+
+export type Deliverable = {
+  id: number;
+  gateId: number;
+  seq: number;
+  name: string;
+  isRequired: boolean;
+  doneAt: string | null;
+  documentRevisionId: number | null;
+  docNo: string | null;
+  docTitle: string | null;
+  docRev: string | null;
+};
+export type Gate = {
+  id: number;
+  projectId: number;
+  gateKind: GateKind;
+  seq: number;
+  plannedOn: string;
+  status: GateStatus;
+  decidedAt: string | null;
+  note: string | null;
+  deliverables: Deliverable[];
+};
+export type Project = {
+  id: number;
+  projectNo: string;
+  name: string;
+  targetPartId: number | null;
+  targetPartNo: string | null;
+  targetPartName: string | null;
+  ownerName: string;
+  startOn: string;
+  targetOn: string;
+  status: ProjectStatus;
+  passedCount: number;
+  /** 아직 통과하지 않은 첫 게이트. 넷 다 통과했으면 null이다. */
+  currentGate: GateKind | null;
+};
+export type ProjectDetail = Project & { gates: Gate[] };
+
+// ── 설계 원가 (PD-09) ────────────────────────────────────────────────────────
+
+export type RollupStatus = "draft" | "confirmed" | "superseded";
+export const ROLLUP_LABEL: Record<RollupStatus, string> = {
+  draft: "계산",
+  confirmed: "확정",
+  superseded: "대체됨",
+};
+export const ROLLUP_TONE: Record<RollupStatus, "normal" | "warning" | "issue"> =
+  { draft: "warning", confirmed: "normal", superseded: "issue" };
+
+export type CostLine = {
+  id: number;
+  partId: number;
+  partNo: string;
+  name: string;
+  unit: string;
+  level: number;
+  extendedQty: string;
+  /** ERP에 단가가 없으면 null이다 — 0원이 아니다. */
+  unitCost: string | null;
+  cost: string | null;
+};
+export type CostRollup = {
+  id: number;
+  partRevisionId: number;
+  partId: number;
+  partNo: string;
+  partName: string;
+  rev: string;
+  revStatus: RevStatus;
+  version: number;
+  status: RollupStatus;
+  materialCost: string;
+  currency: string;
+  missingPriceCount: number;
+  calculatedAt: string;
+  confirmedAt: string | null;
+  lineCount: number;
+};
+export type CostRollupDetail = CostRollup & { lines: CostLine[] };
+
+/** 금액은 천 단위로 끊어 보여 준다. 소수 둘째 자리는 버리지 않고 반올림하지 않는다. */
+export const won = (amount: string | null) =>
+  amount === null ? "—" : Number(amount).toLocaleString("ko-KR") + "원";
