@@ -17,12 +17,14 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.plm import bom, change, design, masters
+from fs.plm import bom, change, cost, design, masters, project
 from fs.plm.schema import (
     BomLineCreate,
     BomLineUpdate,
     ClassCreate,
     ClassUpdate,
+    DeliverableCreate,
+    DeliverableDone,
     DocRevisionUpdate,
     DocumentCreate,
     DocumentLink,
@@ -33,8 +35,12 @@ from fs.plm.schema import (
     EcoUpdate,
     EcrCreate,
     EcrReject,
+    GateMove,
+    GateUpdate,
     PartCreate,
     PartUpdate,
+    ProjectCreate,
+    ProjectUpdate,
     RevisionMove,
     SpecUpdate,
     SubstituteCreate,
@@ -496,3 +502,146 @@ def post_eco_move(
 ) -> dict:
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": change.move_eco(context, eco_no, payload.model_dump(), key)}
+
+
+# ---- 개발 프로젝트·게이트 (PD-08) ----
+@router.get("/projects")
+def list_projects(context: Auth) -> dict:
+    return {"data": project.projects(context)}
+
+
+@router.get("/projects/{project_id}")
+def get_project(project_id: int, context: Auth) -> dict:
+    """게이트 넷과 그 산출물까지 한 번에."""
+    return {"data": project.project(context, project_id)}
+
+
+@router.post("/projects", status_code=201)
+def post_project(
+    payload: ProjectCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": project.create_project(context, payload.model_dump(), key)}
+
+
+@router.patch("/projects/{project_id}")
+def patch_project(
+    project_id: int,
+    payload: ProjectUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": project.update_project(context, project_id, values, key)}
+
+
+@router.post("/gates/{gate_id}/move")
+def post_gate_move(
+    gate_id: int,
+    payload: GateMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": project.move_gate(context, gate_id, payload.model_dump(), key)}
+
+
+@router.patch("/gates/{gate_id}")
+def patch_gate(
+    gate_id: int,
+    payload: GateUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": project.update_gate(context, gate_id, payload.planned_on, key)}
+
+
+@router.post("/gates/{gate_id}/deliverables", status_code=201)
+def post_deliverable(
+    gate_id: int,
+    payload: DeliverableCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": project.add_deliverable(context, gate_id, payload.model_dump(), key)
+    }
+
+
+@router.patch("/deliverables/{row_id}")
+def patch_deliverable(
+    row_id: int,
+    payload: DeliverableDone,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": project.set_deliverable_done(context, row_id, payload.done, key)}
+
+
+@router.delete("/deliverables/{row_id}")
+def remove_deliverable(
+    row_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": project.delete_deliverable(context, row_id, key)}
+
+
+# ---- 설계 원가 (PD-09) ----
+@router.get("/parts/{part_id}/cost-rollups")
+def list_cost_rollups(part_id: int, context: Auth) -> dict:
+    """한 품목의 원가 전부 — 리비전을 가리지 않는다(리비전 간 비교가 이 목록이다)."""
+    return {"data": cost.rollups(context, part_id)}
+
+
+@router.get("/cost-rollups/{rollup_id}")
+def get_cost_rollup(rollup_id: int, context: Auth) -> dict:
+    return {"data": cost.rollup(context, rollup_id)}
+
+
+@router.post("/part-revisions/{revision_id}/cost-rollups", status_code=201)
+def post_cost_rollup(
+    revision_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.calculate(context, revision_id, key)}
+
+
+@router.post("/cost-rollups/{rollup_id}/confirm")
+def post_cost_rollup_confirm(
+    rollup_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": cost.confirm(context, rollup_id, key)}
+
+
+@router.delete("/cost-rollups/{rollup_id}", status_code=204)
+def remove_cost_rollup(
+    rollup_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> Response:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    cost.delete_rollup(context, rollup_id, key)
+    return Response(status_code=204)

@@ -145,3 +145,43 @@ class EcoMove(ApiModel):
     to: Literal["DRAFT", "REVIEW", "APPROVED", "RELEASED", "CANCELLED"]
     reviewer_name: str | None = Field(None, alias="reviewerName", max_length=60)
     cancel_reason: str | None = Field(None, alias="cancelReason", max_length=300)
+
+
+class ProjectCreate(ApiModel):
+    """번호는 서버가 센다(`PRJ-YYYYMMDD-NNN`). 게이트 넷도 함께 생긴다."""
+
+    name: str = Field(min_length=1, max_length=200)
+    target_part_id: int | None = Field(None, alias="targetPartId")
+    owner_name: str = Field(alias="ownerName", min_length=1, max_length=60)
+    start_on: date = Field(alias="startOn")
+    target_on: date = Field(alias="targetOn")
+
+
+class ProjectUpdate(ApiModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    target_part_id: int | None = Field(None, alias="targetPartId")
+    owner_name: str | None = Field(None, alias="ownerName", max_length=60)
+    start_on: date | None = Field(None, alias="startOn")
+    target_on: date | None = Field(None, alias="targetOn")
+    status: Literal["ACTIVE", "ON_HOLD", "DONE", "CANCELLED"] | None = None
+
+
+class GateMove(ApiModel):
+    """불합격은 사유를 요구한다. 통과한 게이트는 되돌리지 않는다."""
+
+    to: Literal["OPEN", "PASSED", "FAILED"]
+    note: str | None = Field(None, max_length=500)
+
+
+class GateUpdate(ApiModel):
+    planned_on: date = Field(alias="plannedOn")
+
+
+class DeliverableCreate(ApiModel):
+    name: str = Field(min_length=1, max_length=200)
+    is_required: bool = Field(True, alias="isRequired")
+    document_revision_id: int | None = Field(None, alias="documentRevisionId")
+
+
+class DeliverableDone(ApiModel):
+    done: bool

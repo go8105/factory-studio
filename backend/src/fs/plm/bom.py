@@ -47,7 +47,8 @@ WHERE s.workspace_id=:w AND s.generation_id=:g AND s.bom_line_id = ANY(:ids)
 ORDER BY s.bom_line_id, s.priority
 """
 # 전개: 내려갈 때마다 그 품목의 배포 리비전을 따라간다. 수량은 곱해서 쌓는다.
-_EXPLODE = """
+# CTE만 따로 둔다 — 설계 원가(cost.py)가 같은 전개를 말단만 추려 쓴다.
+_TREE = """
 WITH RECURSIVE tree AS (
   SELECT 1 AS level,
          lpad(b.line_no::text, 4, '0') AS path,
@@ -65,6 +66,10 @@ WITH RECURSIVE tree AS (
    AND b.parent_revision_id=r.id
   WHERE t.level < :max
 )
+"""
+_EXPLODE = (
+    _TREE
+    + """
 -- 단계마다 곱하면 소수 자릿수가 쌓인다. 보여 줄 때는 구성 수량과 같은 6자리로 맞춘다.
 SELECT t.level, t.path id, round(t.qty, 6) qty, t.unit, p.part_no, p.name,
        rel.rev released_rev,
@@ -77,6 +82,7 @@ LEFT JOIN plm.part_revision rel ON rel.workspace_id=:w AND rel.generation_id=:g
  AND rel.part_id=t.child_part_id AND rel.status='RELEASED'
 ORDER BY t.path
 """
+)
 # 역전개: 어디에 쓰이는가. 위로 올라갈 때는 리비전 상태를 가리지 않는다 —
 # 작업 중 리비전이 이 부품을 쓰고 있다는 사실도 영향 분석에 필요하다.
 _WHERE_USED = """
