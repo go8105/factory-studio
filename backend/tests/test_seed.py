@@ -465,14 +465,14 @@ def test_seed_calendar_t1_2026_10_07(seed_env: SeedFixtureData) -> None:
     ws_id, gen_id, target = seed_env.calendar_t1
     with engine.connect() as connection:
         results = validate_all(connection, ws_id, gen_id, target)
-        assert len(results) == 15  # W1c: V-HR 추가
+        assert len(results) == 16  # W1c: V-HR, PLM-1g: V-PLM 추가
 
 
 def test_seed_calendar_t2_2027_01_05(seed_env: SeedFixtureData) -> None:
     ws_id, gen_id, target = seed_env.calendar_t2
     with engine.connect() as connection:
         results = validate_all(connection, ws_id, gen_id, target)
-        assert len(results) == 15  # W1c: V-HR 추가
+        assert len(results) == 16  # W1c: V-HR, PLM-1g: V-PLM 추가
 
 
 @pytest.mark.perf
