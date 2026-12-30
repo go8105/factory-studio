@@ -12,6 +12,7 @@ from fs.core.holidays import router as holiday_router
 from fs.core.review import router as review_router
 from fs.core.router import router as core_router
 from fs.core.security.router import router as security_router
+from fs.crm.router import router as crm_router
 from fs.erp.router import router as erp_router
 from fs.factory.router import router as factory_router
 from fs.fems.router import router as fems_router
@@ -83,6 +84,9 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         plm_router, prefix="/api/v1/plm", dependencies=[Depends(seed_ready("plm"))]
+    )
+    app.include_router(
+        crm_router, prefix="/api/v1/crm", dependencies=[Depends(seed_ready("crm"))]
     )
     app.include_router(gw_router, prefix="/api/v1/gw", dependencies=[Depends(gw_entry)])
     app.include_router(

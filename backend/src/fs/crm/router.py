@@ -1,0 +1,232 @@
+"""CRM API (DSN-25). 기준정보(CR-10 영업 담당자 · CR-03 고객사)와 잠재 고객·고객 담당자.
+
+기준정보 둘은 공통 엔진(`fs.common.master`)에 선언만 하고 여기서는 네 경로씩 묶어 준다.
+리드 전환과 담당자 규칙은 `fs.crm.customer`가 갖는다 — **고객사는 전환이 만든다.**
+"""
+
+# 주의: 이 모듈은 `from __future__ import annotations`를 쓰지 않는다 — 본문 모델을 변수로 받는
+# `_master_routes`가 주석을 글자로 미루면 FastAPI가 그 이름을 모듈에서 찾다 터진다(PLM과 같다).
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel
+
+from fs.common.auth import AuthContext, resolve_auth
+from fs.common.engine import mutation_key
+from fs.common.errors import ApiError
+from fs.common.page import Page
+from fs.crm import customer, masters
+from fs.crm.schema import (
+    AccountCreate,
+    AccountUpdate,
+    ContactCreate,
+    ContactUpdate,
+    LeadConvert,
+    LeadCreate,
+    LeadMove,
+    LeadUpdate,
+    RepCreate,
+    RepUpdate,
+)
+
+router = APIRouter()
+Auth = Annotated[AuthContext, Depends(resolve_auth)]
+IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
+CsrfToken = Annotated[str | None, Header(alias="X-CSRF-Token")]
+
+
+def _values(
+    payload: BaseModel, nullable: frozenset, *, full: bool = False
+) -> dict[str, Any]:
+    """수정은 보낸 칸만, 등록(full)은 적지 않은 칸의 기본값까지 보낸다."""
+    values = payload.model_dump(exclude_unset=not full)
+    # 선택 입력을 비우면 화면이 빈 글자를 보낸다. 빈 칸은 빈 글자가 아니라 '없음'이다.
+    for name in nullable:
+        if values.get(name) == "":
+            values[name] = None
+    if any(v is None for k, v in values.items() if k not in nullable):
+        raise ApiError(400, "VALIDATION_FAILED", "필수 항목은 null로 비울 수 없습니다.")
+    return values
+
+
+def _master_routes(
+    path: str,
+    crud,
+    create_model: type,
+    update_model: type,
+    nullable: frozenset = frozenset(),
+) -> None:
+    listing, create, update, delete = crud
+
+    @router.get(path, name=f"list {path}")
+    def list_(
+        context: Auth,
+        offset: int = 0,
+        limit: int = 50,
+        sort: str | None = None,
+        active: bool | None = None,
+    ) -> dict:
+        page = Page(offset, limit).checked()
+        rows, total = listing(
+            context,
+            filters={"active": active},
+            sort=sort,
+            offset=page.offset,
+            limit=page.limit,
+        )
+        return {
+            "data": rows,
+            "page": {"offset": page.offset, "limit": page.limit, "total": total},
+        }
+
+    @router.post(path, status_code=201, name=f"create {path}")
+    def create_(
+        payload: create_model,  # type: ignore[valid-type]
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> dict:
+        key = mutation_key(context, x_csrf_token, idempotency_key)
+        return {"data": create(context, _values(payload, nullable, full=True), key)}
+
+    @router.patch(path + "/{row_id}", name=f"update {path}")
+    def update_(
+        row_id: int,
+        payload: update_model,  # type: ignore[valid-type]
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> dict:
+        key = mutation_key(context, x_csrf_token, idempotency_key)
+        return {"data": update(context, row_id, _values(payload, nullable), key)}
+
+    @router.delete(path + "/{row_id}", status_code=204, name=f"delete {path}")
+    def delete_(
+        row_id: int,
+        context: Auth,
+        idempotency_key: IdempotencyKey = None,
+        x_csrf_token: CsrfToken = None,
+    ) -> Response:
+        delete(context, row_id, mutation_key(context, x_csrf_token, idempotency_key))
+        return Response(status_code=204)
+
+
+_master_routes(
+    "/sales-reps",
+    (masters.reps, masters.create_rep, masters.update_rep, masters.delete_rep),
+    RepCreate,
+    RepUpdate,
+    nullable=frozenset({"erp_employee_code", "hr_employee_code"}),
+)
+_master_routes(
+    "/accounts",
+    (
+        masters.accounts,
+        masters.create_account,
+        masters.update_account,
+        masters.delete_account,
+    ),
+    AccountCreate,
+    AccountUpdate,
+    nullable=frozenset({"industry", "business_no", "address", "tags", "rep_id"}),
+)
+
+
+# ---- 잠재 고객 (CR-02) ----
+@router.get("/leads")
+def list_leads(context: Auth) -> dict:
+    return {"data": customer.leads(context)}
+
+
+@router.post("/leads", status_code=201)
+def post_lead(
+    payload: LeadCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": customer.create_lead(context, payload.model_dump(), key)}
+
+
+@router.patch("/leads/{lead_id}")
+def patch_lead(
+    lead_id: int,
+    payload: LeadUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": customer.update_lead(context, lead_id, values, key)}
+
+
+@router.post("/leads/{lead_id}/move")
+def post_lead_move(
+    lead_id: int,
+    payload: LeadMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": customer.move_lead(context, lead_id, payload.model_dump(), key)}
+
+
+@router.post("/leads/{lead_id}/convert", status_code=201)
+def post_lead_convert(
+    lead_id: int,
+    payload: LeadConvert,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    """자격 확인한 리드를 고객사로. 고객사와 주 담당자가 함께 생긴다."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": customer.convert_lead(context, lead_id, payload.model_dump(), key)}
+
+
+# ---- 고객 담당자 (CR-03) ----
+@router.get("/accounts/{account_id}/contacts")
+def list_contacts(account_id: int, context: Auth) -> dict:
+    return {"data": customer.contacts(context, account_id)}
+
+
+@router.post("/accounts/{account_id}/contacts", status_code=201)
+def post_contact(
+    account_id: int,
+    payload: ContactCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": customer.add_contact(context, account_id, payload.model_dump(), key)
+    }
+
+
+@router.patch("/contacts/{contact_id}")
+def patch_contact(
+    contact_id: int,
+    payload: ContactUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": customer.update_contact(context, contact_id, values, key)}
+
+
+@router.delete("/contacts/{contact_id}")
+def remove_contact(
+    contact_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": customer.delete_contact(context, contact_id, key)}
