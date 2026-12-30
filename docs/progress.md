@@ -6207,3 +6207,13 @@ schema0.24.0/headgw_projects: 실제191표2074열464FK, 목표379표918FK. migra
 - 검증: `test_crm_engage.py` 6건 — CRM 백엔드 누계 **29건** 통과(fs_crm1a_test). 프런트 **1,006건**(119파일) 통과, ruff·typecheck·lint·format 통과. 브라우저(개발)에서 활동 기록·걸린 곳 없으면 거절·할 일 끝냄↔되돌리기, 품질 문의 QMS 전환 뒤 단추 사라짐, 캠페인 성과 "없음 (아직 리드가 없습니다)" 확인. 새 탭 콘솔 오류 **0**.
 - 미실행: 전체 로컬 CI(`ci:local`)와 마이그레이션 왕복 — **1f 끝에 한 번** 돌린다. CRM 시드는 아직 없다(1f). push·운영 배포 없음.
 - 다음: **CRM-1f 연계·분석·시드** — 견적 요청 → ERP 가져오기(거래처·견적 초안) · QMS 클레임 전환 수신 · CR-09 실적·예측 · CR-01 대시보드 · 고객 360(ERP·QMS·TMS)·등급 · 시드·런처 타일·`SEED_VERSION`.
+
+## 2026-12-30 CRM-1f 연계·분석·시드 — 완료
+
+- 백엔드: `fs/erp/crm_import.py`(거래처·견적 초안) · `fs/qms/crm_claims.py`(품질 문의 접수) · `fs/crm/outside.py`(고객 360·등급·거래처 잇기·수주 확인) · `fs/crm/analytics.py`(CR-01·CR-09). `erp.quotation` 조회에 `crm_quote_request_no` 노출.
+- 화면: `crm/Dashboard.tsx`(CR-01) · `crm/Performance.tsx`(CR-09) · `crm/Customer360.tsx`·`crm/PartnerLinks.tsx`(CR-03 안) · 공용 `shared/CrmImport.tsx`를 E-15·E-02에, `qms/CrmClaimIntake.tsx`를 Q-09에. 메뉴 238 → **240**, 런처 타일 14 → **15**, 도움말 `cr-01.md`·`cr-09.md`.
+- 시드: `backend/seed/crm.py` **42행**(고객사 코드 `CR-00n` — ERP 거래처 코드와 겹치지 않게 두었다). 연계는 하나도 해 두지 않아 E-15 → CR-03 → E-02 → Q-09를 직접 눌러 볼 수 있다. `SEED_VERSION` → `sv-20261230-crm1f`, `copy.py`에 LD-/QR-/OPP-/INQ- 번호 이동 규칙, `validate.py`에 **V-CRM**.
+- 고친 것: 거래처 짝짓기를 CRM의 `erp_partner_code`로 보다가 **거래처를 만들어 놓고도 견적이 막혔다** → ERP가 `crm_account_code`로 직접 찾는다. `_S` 상수를 `a.{_S}`로 끼워 넣어 `generation_id`가 모호해졌다 → 별칭을 둘 다 붙인다. 시드의 메일 활동이 아무 데도 안 걸려 CHECK에 걸렸다 → 전시회 리드에 걸었다. 발굴 단계 기회의 이력을 30일 전으로 넣어 만들자마자 정체로 잡혔다.
+- 검증: `test_crm_link.py` **7건** 신설, `test_seed.py` **16건**(V-CRM 포함) 통과 — 둘 합쳐 23건. 프런트 **1,010건** 통과(systems/favorites/content-pages 상수 갱신), ruff·typecheck·lint·format 통과. 브라우저(개발)에서 **E-15 거래처 3건 가져오기 → CR-03 3곳 잇기 → E-02 `QT-20261230-001` 48,000,000원 초안 → Q-09 `CL-20261230-001` 접수**까지 확인. CR-01 파이프라인 21,000,000원·예측 16,800,000원, CR-09 전환율 '없음', 고객 360 '등급 없음'. 새 탭 콘솔 오류 **0**.
+- 알아 둘 것: **로컬 템플릿은 오늘 날짜로 만든다**(`python -m seed.cli template --date $(date +%F)`). 옛 날짜로 만들면 `created_at`이 과거가 되어 새 게스트가 묵은 템플릿을 고르고, CRM 행이 0으로 보인다.
+- 다음: 전체 로컬 CI → main 병합 → 운영 배포(진입 화면 수정 `db7a5dce`도 함께 올라간다).

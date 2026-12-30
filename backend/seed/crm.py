@@ -13,7 +13,8 @@
   품목은 ERP 품목표에 있는 코드라 막히지 않는다.
 - **자격 확인한 리드 하나**가 남아 있다 — 전환하면 고객사와 주 담당자가 함께 생긴다.
 - **넘긴 품질 문의 하나**가 Q-09에서 기다린다 — 수량·심각도를 적어 클레임으로 받는다.
-- **협상 단계 기회 하나가 40일째 멈춰** 있다 — CR-01·CR-09에서 정체로 잡힌다.
+- **협상 단계 기회 하나가 40일째 멈춰** 있고 **내일 마감 예정**이다 — CR-01의 이번 달 파이프라인과
+  정체 기회에 함께 잡힌다.
 - **수주도 실주도 미리 해 두지 않는다.** 그래야 전환율이 '없음'으로 시작하고, 첫 수주를
   처리했을 때 숫자가 생기는 것이 보인다.
 
@@ -129,7 +130,7 @@ OPPORTUNITIES = (
         "NEGOTIATION",
         80,
         "21000000",
-        18,
+        1,
         None,
         40,
     ),
@@ -365,9 +366,11 @@ def seed_crm(writer: Any) -> None:
                 "opportunity_id": opportunities[title],
                 "from_stage": None,
                 "to_stage": "DISCOVERY",
-                "changed_at": at(day, -(moved + 30), 9),
+                "changed_at": at(
+                    day, -(moved + 30 if stage != "DISCOVERY" else moved), 9
+                ),
             }
-            for _, title, _, _, _, _, _, _, moved in OPPORTUNITIES
+            for _, title, _, stage, _, _, _, _, moved in OPPORTUNITIES
         ]
         + [
             {
