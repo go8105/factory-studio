@@ -172,3 +172,119 @@ it("CR-03 ERP 거래처가 없으면 '아직 없음'으로 말한다", async () 
     screen.getByText(/ERP 거래처 코드는 여기서 적지 않습니다/),
   ).toBeInTheDocument();
 });
+
+// ── CRM-1d — CR-04 영업 기회 · CR-05 파이프라인 ──────────────────────────────
+
+const opp = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  oppNo: "OPP-20261230-001",
+  title: "커넥터 연간 계약",
+  stage: "QUOTE",
+  probability: 60,
+  amount: "12000000",
+  currency: "KRW",
+  expectedCloseOn: "2027-03-31",
+  competitor: null,
+  lostReason: null,
+  erpOrderNo: null,
+  closedAt: null,
+  accountId: 1,
+  accountCode: "A-001",
+  accountName: "합성전자",
+  erpPartnerCode: null,
+  repId: 1,
+  repCode: "R-001",
+  repName: "영업 가",
+  campaignId: null,
+  campaignName: null,
+  itemCount: 1,
+  openRequestNo: null,
+  stageSince: "2026-12-01T00:00:00Z",
+  ...over,
+});
+const ITEM = {
+  id: 1,
+  lineNo: 1,
+  itemCode: "FG-C100",
+  itemName: "커넥터 C100",
+  qty: "1000.000",
+  targetPrice: "800.0000",
+};
+
+it("CR-04 수주는 ERP 수주 번호를 적어야 누를 수 있다", async () => {
+  mount("/crm/opportunities", {
+    [`GET ${C}/opportunities`]: ok([opp()]),
+    [`GET ${C}/accounts`]: ok([]),
+    [`GET ${C}/sales-reps`]: ok(REPS),
+    [`GET ${C}/opportunities/OPP-20261230-001`]: ok({
+      ...opp(),
+      items: [ITEM],
+      history: [
+        {
+          id: 1,
+          fromStage: null,
+          toStage: "DISCOVERY",
+          changedAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+      requests: [],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "품목·단계" }));
+  fireEvent.click(await screen.findByRole("button", { name: "수주" }));
+  const order = await screen.findByLabelText("ERP 수주 번호");
+  expect(screen.getByRole("button", { name: "수주 확정" })).toBeDisabled();
+  fireEvent.change(order, { target: { value: "SO-0001" } });
+  expect(screen.getByRole("button", { name: "수주 확정" })).toBeEnabled();
+});
+
+it("CR-04 견적 단계가 아니면 견적 요청 단추가 없다", async () => {
+  mount("/crm/opportunities", {
+    [`GET ${C}/opportunities`]: ok([
+      opp({ stage: "PROPOSAL", probability: 40 }),
+    ]),
+    [`GET ${C}/accounts`]: ok([]),
+    [`GET ${C}/sales-reps`]: ok(REPS),
+    [`GET ${C}/opportunities/OPP-20261230-001`]: ok({
+      ...opp({ stage: "PROPOSAL", probability: 40 }),
+      items: [ITEM],
+      history: [],
+      requests: [],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "품목·단계" }));
+  expect(await screen.findByText("관심 품목 1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "견적 요청" })).toBeNull();
+});
+
+it("CR-05 칸반은 열린 다섯 단계만 세우고 정체를 표시한다", async () => {
+  mount("/crm/pipeline", {
+    [`GET ${C}/pipeline`]: ok({
+      month: null,
+      staleDays: 30,
+      stages: [
+        { stage: "DISCOVERY", probability: 10, rows: [] },
+        { stage: "QUALIFY", probability: 20, rows: [] },
+        {
+          stage: "PROPOSAL",
+          probability: 40,
+          rows: [
+            {
+              ...opp({ stage: "PROPOSAL", probability: 40 }),
+              stageDays: 45,
+              stale: true,
+            },
+          ],
+        },
+        { stage: "QUOTE", probability: 60, rows: [] },
+        { stage: "NEGOTIATION", probability: 80, rows: [] },
+      ],
+    }),
+  });
+  expect(await screen.findByText("45일 정체")).toBeVisible();
+  // 수주·실주 칸은 없다.
+  expect(screen.queryByRole("region", { name: "수주" })).toBeNull();
+  // 안내문과 합계 줄 둘 다 "예측"을 쓴다. 합계 금액으로 좁힌다.
+  expect(screen.getByText("12,000,000원")).toBeVisible();
+  expect(screen.getByText("4,800,000원")).toBeVisible();
+});

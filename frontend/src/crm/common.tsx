@@ -113,3 +113,132 @@ export type Lead = {
   accountCode: string | null;
   accountName: string | null;
 };
+
+// ── 영업 기회·파이프라인 (CR-04·CR-05) ──────────────────────────────────────
+
+export type Stage =
+  | "DISCOVERY"
+  | "QUALIFY"
+  | "PROPOSAL"
+  | "QUOTE"
+  | "NEGOTIATION"
+  | "WON"
+  | "LOST";
+export const STAGE_LABEL: Record<Stage, string> = {
+  DISCOVERY: "발굴",
+  QUALIFY: "자격",
+  PROPOSAL: "제안",
+  QUOTE: "견적",
+  NEGOTIATION: "협상",
+  WON: "수주",
+  LOST: "실주",
+};
+export const STAGE_TONE: Record<Stage, "normal" | "warning" | "issue"> = {
+  DISCOVERY: "warning",
+  QUALIFY: "warning",
+  PROPOSAL: "warning",
+  QUOTE: "warning",
+  NEGOTIATION: "warning",
+  WON: "normal",
+  LOST: "issue",
+};
+/** 열린 다섯 단계. 이 사이는 자유롭게 오간다(칸반). */
+export const OPEN_STAGES: Stage[] = [
+  "DISCOVERY",
+  "QUALIFY",
+  "PROPOSAL",
+  "QUOTE",
+  "NEGOTIATION",
+];
+/** 단계 기본 확률(Q3). 단계를 옮기면 이 값으로 돌아간다. */
+export const STAGE_PROBABILITY: Record<Stage, number> = {
+  DISCOVERY: 10,
+  QUALIFY: 20,
+  PROPOSAL: 40,
+  QUOTE: 60,
+  NEGOTIATION: 80,
+  WON: 100,
+  LOST: 0,
+};
+
+export type LostReason =
+  "PRICE" | "SPEC" | "DELIVERY" | "COMPETITOR" | "CANCELLED" | "OTHER";
+export const LOST_LABEL: Record<LostReason, string> = {
+  PRICE: "가격",
+  SPEC: "사양",
+  DELIVERY: "납기",
+  COMPETITOR: "경쟁사",
+  CANCELLED: "고객 취소",
+  OTHER: "기타",
+};
+
+export type Opportunity = {
+  id: number;
+  oppNo: string;
+  title: string;
+  stage: Stage;
+  probability: number;
+  amount: string;
+  currency: string;
+  expectedCloseOn: string;
+  competitor: string | null;
+  lostReason: LostReason | null;
+  /** 수주는 ERP 수주 번호가 있어야 성립한다(DB CHECK). */
+  erpOrderNo: string | null;
+  closedAt: string | null;
+  accountId: number;
+  accountCode: string;
+  accountName: string;
+  erpPartnerCode: string | null;
+  repId: number;
+  repCode: string;
+  repName: string;
+  campaignId: number | null;
+  campaignName: string | null;
+  itemCount: number;
+  /** 열린 견적 요청 번호. 기회당 하나다. */
+  openRequestNo: string | null;
+  stageSince: string | null;
+};
+export type OpportunityItem = {
+  id: number;
+  lineNo: number;
+  itemCode: string;
+  itemName: string;
+  qty: string;
+  targetPrice: string | null;
+};
+export type StageHistory = {
+  id: number;
+  fromStage: Stage | null;
+  toStage: Stage;
+  changedAt: string;
+};
+export type QuoteRequest = {
+  id: number;
+  requestNo: string;
+  requestedAt: string;
+  note: string | null;
+  status: "OPEN" | "CANCELLED";
+  cancelledAt: string | null;
+  lineCount: number;
+};
+export type OpportunityDetail = Opportunity & {
+  items: OpportunityItem[];
+  history: StageHistory[];
+  requests: QuoteRequest[];
+};
+export type PipelineRow = Opportunity & {
+  /** 그 단계에 머문 날수. 이력이 없으면 null이다. */
+  stageDays: number | null;
+  stale: boolean;
+};
+export type Pipeline = {
+  month: string | null;
+  staleDays: number;
+  stages: { stage: Stage; probability: number; rows: PipelineRow[] }[];
+};
+
+/** 금액은 천 단위로 끊어 보여 준다. */
+export const won = (amount: string | null) =>
+  amount === null ? "—" : Number(amount).toLocaleString("ko-KR") + "원";

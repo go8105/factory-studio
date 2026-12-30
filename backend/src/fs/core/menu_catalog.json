@@ -1371,6 +1371,18 @@
           "group": "고객"
         },
         {
+          "path": "opportunities",
+          "id": "CR-04",
+          "label": "영업 기회",
+          "group": "영업"
+        },
+        {
+          "path": "pipeline",
+          "id": "CR-05",
+          "label": "파이프라인",
+          "group": "영업"
+        },
+        {
           "path": "sales-reps",
           "id": "CR-10",
           "label": "영업 담당자",
