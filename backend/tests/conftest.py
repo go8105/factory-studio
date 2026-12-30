@@ -216,6 +216,8 @@ PROVIDERS = {
     "tms": ("erp", "wms", "mes"),
     # PLM은 표준 단가(ERP)·진행 작업지시(MES)와 네 솔루션의 가져가기 현황을 읽는다(DSN-24 §6).
     "plm": ("erp", "mes", "wms", "qms"),
+    # CRM은 수주·매출·채권(ERP)·고객 클레임(QMS)·배송(TMS)을 읽는다(DSN-25 §6).
+    "crm": ("erp", "qms", "tms"),
 }
 
 

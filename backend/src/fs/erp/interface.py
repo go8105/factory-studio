@@ -7,7 +7,7 @@ ERP는 다른 솔루션을 읽지 않는다 — 출하·매입은 재고를 확�
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -561,3 +561,188 @@ def plm_imports(
         }
         for r in rows
     ]
+
+
+def crm_imports(
+    connection: Connection, scoped: AuthContext
+) -> list[dict[str, Any]] | None:
+    """CRM에서 가져온 것 `[{kind, ref, localCode, localName}]`. ERP 꺼짐이면 None.
+
+    CRM이 "어디까지 가져갔는가"를 되물을 때 읽는다(DSN-25 Q1·Q2). ERP가 가져오는 것은 둘이다 —
+    고객사(ACCOUNT → 거래처)와 견적 요청(QUOTE_REQUEST → 견적). `plm_imports`와 같은 모양이되
+    리비전이 없다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    found = [
+        {
+            "kind": "ACCOUNT",
+            "ref": r.crm_account_code,
+            "localCode": r.partner_code,
+            "localName": r.partner_name,
+        }
+        for r in connection.execute(
+            text(
+                "SELECT partner_code, partner_name, crm_account_code FROM erp.partner "
+                "WHERE workspace_id=:w AND generation_id=:g "
+                " AND crm_account_code IS NOT NULL ORDER BY crm_account_code"
+            ),
+            _s(scoped),
+        )
+    ]
+    # 개정본은 같은 요청에서 나온 같은 견적이다 — 1차만 센다(부분 유니크와 같은 기준).
+    found += [
+        {
+            "kind": "QUOTE_REQUEST",
+            "ref": r.crm_quote_request_no,
+            "localCode": r.quote_no,
+            "localName": r.partner_name,
+        }
+        for r in connection.execute(
+            text(
+                "SELECT q.quote_no, q.crm_quote_request_no, p.partner_name "
+                "FROM erp.quotation q "
+                "JOIN erp.partner p ON p.workspace_id=q.workspace_id "
+                " AND p.generation_id=q.generation_id AND p.id=q.partner_id "
+                "WHERE q.workspace_id=:w AND q.generation_id=:g "
+                " AND q.crm_quote_request_no IS NOT NULL AND q.revision_no = 1 "
+                "ORDER BY q.crm_quote_request_no"
+            ),
+            _s(scoped),
+        )
+    ]
+    return found
+
+
+def sales_orders_for_crm(
+    connection: Connection, scoped: AuthContext, since: datetime | None = None
+) -> list[dict[str, Any]] | None:
+    """수주 `[{orderNo, partnerCode, partnerName, orderedOn, amount, status, quoteNo}]`.
+
+    ERP가 꺼져 있으면 None. CRM이 읽어 그 기회에 **"수주 확인"을 제안**한다(DSN-25 Q2) —
+    수주 처리는 사람이 한다. 금액은 수주 줄의 (수량 × 단가 − 할인) 합이고 세액은 빼고 센다.
+    `since`는 수주일(날짜) 기준이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(
+            "SELECT o.order_no, o.ordered_on, o.due_on, o.status, "
+            "       p.partner_code, p.partner_name, q.quote_no, q.crm_quote_request_no, "
+            "       COALESCE((SELECT sum(l.order_qty * l.unit_price - l.discount_amount) "
+            "                  FROM erp.sales_order_line l "
+            "                 WHERE l.workspace_id=o.workspace_id "
+            "                   AND l.generation_id=o.generation_id "
+            "                   AND l.sales_order_id=o.id), 0) amount "
+            "FROM erp.sales_order o "
+            "JOIN erp.partner p ON p.workspace_id=o.workspace_id "
+            " AND p.generation_id=o.generation_id AND p.id=o.partner_id "
+            "LEFT JOIN erp.quotation q ON q.workspace_id=o.workspace_id "
+            " AND q.generation_id=o.generation_id AND q.id=o.quotation_id "
+            "WHERE o.workspace_id=:w AND o.generation_id=:g "
+            "  AND (CAST(:since AS date) IS NULL OR o.ordered_on > :since) "
+            "ORDER BY o.ordered_on, o.order_no"
+        ),
+        {**_s(scoped), "since": since},
+    ).mappings()
+    return [
+        {
+            "orderNo": r["order_no"],
+            "partnerCode": r["partner_code"],
+            "partnerName": r["partner_name"],
+            "orderedOn": r["ordered_on"].isoformat(),
+            "dueOn": r["due_on"].isoformat(),
+            "status": r["status"],
+            "amount": str(r["amount"]),
+            "quoteNo": r["quote_no"],
+            # 그 견적이 CRM 요청에서 나왔으면 어느 요청인지 — 기회를 바로 찾을 수 있다.
+            "crmQuoteRequestNo": r["crm_quote_request_no"],
+        }
+        for r in rows
+    ]
+
+
+def partner_summary(
+    connection: Connection, scoped: AuthContext, partner_codes: list[str]
+) -> dict[str, dict[str, Any]] | None:
+    """거래처별 거래 요약 `{partnerCode: {orderCount, salesAmount, receivableOpen, …}}`.
+
+    ERP가 꺼져 있으면 None. CRM 고객 360과 등급 계산이 읽는다(DSN-25 F05·F51).
+    **거래가 없는 거래처는 키가 없다** — 0원과 '거래처가 아니다'를 구분하라고 그렇게 한다.
+    채권 잔액은 기간이 아니라 **지금 남은 금액**(원금 − 수금 소명 − 조정)이고, 매출과 기준이
+    달라 더하지 않는다(`sales_summary`와 같은 규칙).
+    """
+    if not enabled(connection, scoped):
+        return None
+    if not partner_codes:
+        return {}
+    params = {**_s(scoped), "codes": list(partner_codes)}
+    summary: dict[str, dict[str, Any]] = {}
+
+    def put(code: str, **values: Any) -> None:
+        summary.setdefault(
+            code,
+            {
+                "orderCount": 0,
+                "lastOrderedOn": None,
+                "salesCount": 0,
+                "salesAmount": "0",
+                "receivableOpen": "0",
+            },
+        ).update(values)
+
+    for r in connection.execute(
+        text(
+            "SELECT p.partner_code, count(*) order_count, max(o.ordered_on) last_on "
+            "FROM erp.sales_order o "
+            "JOIN erp.partner p ON p.workspace_id=o.workspace_id "
+            " AND p.generation_id=o.generation_id AND p.id=o.partner_id "
+            "WHERE o.workspace_id=:w AND o.generation_id=:g "
+            "  AND p.partner_code = ANY(:codes) GROUP BY p.partner_code"
+        ),
+        params,
+    ).mappings():
+        put(
+            r["partner_code"],
+            orderCount=r["order_count"],
+            lastOrderedOn=r["last_on"].isoformat(),
+        )
+    for r in connection.execute(
+        text(
+            "SELECT p.partner_code, count(*) sales_count, sum(s.total_amount) amount "
+            "FROM erp.sales_record s "
+            "JOIN erp.partner p ON p.workspace_id=s.workspace_id "
+            " AND p.generation_id=s.generation_id AND p.id=s.partner_id "
+            "WHERE s.workspace_id=:w AND s.generation_id=:g AND s.cancelled_at IS NULL "
+            "  AND p.partner_code = ANY(:codes) GROUP BY p.partner_code"
+        ),
+        params,
+    ).mappings():
+        put(
+            r["partner_code"],
+            salesCount=r["sales_count"],
+            salesAmount=str(r["amount"] or 0),
+        )
+    for r in connection.execute(
+        text(
+            # 잔액 = 원금 − 수금 소명 − 조정. E-09·sales_summary와 같은 규칙이다.
+            "SELECT p.partner_code, "
+            "  COALESCE(sum(v.amount), 0) "
+            "  - COALESCE((SELECT sum(a.amount) FROM erp.receipt_apply a "
+            "       WHERE a.workspace_id=p.workspace_id AND a.generation_id=p.generation_id "
+            "         AND a.partner_id=p.id), 0) "
+            "  - COALESCE((SELECT sum(j.amount) FROM erp.receivable_adjust j "
+            "       WHERE j.workspace_id=p.workspace_id AND j.generation_id=p.generation_id "
+            "         AND j.partner_id=p.id), 0) open_amount "
+            "FROM erp.partner p "
+            "LEFT JOIN erp.receivable v ON v.workspace_id=p.workspace_id "
+            " AND v.generation_id=p.generation_id AND v.partner_id=p.id "
+            "WHERE p.workspace_id=:w AND p.generation_id=:g "
+            "  AND p.partner_code = ANY(:codes) GROUP BY p.workspace_id, p.generation_id, "
+            "  p.id, p.partner_code"
+        ),
+        params,
+    ).mappings():
+        if r["open_amount"]:
+            put(r["partner_code"], receivableOpen=str(r["open_amount"]))
+    return summary

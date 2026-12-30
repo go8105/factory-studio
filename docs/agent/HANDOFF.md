@@ -1,3 +1,15 @@
+## 2026-12-30 CRM-1b — 교차 조회 계약 (다음: CRM-1c 고객·담당자)
+
+- **브랜치**: `crm-1b` (1a 포함, main 미병합). **담당**: Claude Code. **DB·화면 0.**
+- **끝난 것**: `fs/crm/interface.py`(제공 6종 — `accounts`·`quote_requests`·`quality_inquiries`·`pipeline_summary`·`pending_tasks`·`lookup`) · ERP 소비 3종(`crm_imports`·`sales_orders_for_crm`·`partner_summary`) · 계약 검사 8건 · `PROVIDERS["crm"]`. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **CRM-1c 고객·담당자** — CR-10 영업 담당자 · CR-02 잠재 고객 · CR-03 고객사·담당자. **CRM 솔루션 개통**(메뉴 230 → 233 예상). 리드 전환(신규 → 접촉 → 자격 확인 → 전환/실격)이 고객사를 만든다.
+- **주의**:
+  - **CRM 시드는 1f다.** 그때까지 검사는 `EMPTY_MODULES = ("crm",)`로 빈 대장에서 시작한다.
+  - **`crm.opportunity.rep_id`는 NOT NULL**이다 — 주인 없는 기회를 만들 수 없다. 검사 보조도 담당자를 먼저 만든다.
+  - **CRM은 남의 스키마에 쓰지 않는다.** 가져오기는 ERP·QMS가 누르고, 현황은 `crm_imports()`로 되묻는다(PLM PD-11과 같은 구조).
+  - TMS `deliveries`는 **ERP 출하지시 번호** 기준이라 고객별로 가르려면 ERP를 거쳐야 한다(1f 고객 360).
+  - 게스트 복사 여유가 0.08초뿐이다(1a 기록 참고).
+
 ## 2026-12-30 CRM-1a — 고객·영업 DB (다음: CRM-1b 교차 조회)
 
 - **브랜치**: `crm-1a` (main `db7a5dce` 기준). **담당**: Claude Code. **DB만, 화면 0.** 표 331 → **344**, FK 835 → **869**.

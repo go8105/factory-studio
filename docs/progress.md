@@ -1,3 +1,42 @@
+# 2026-12-30 CRM-1b — 교차 조회 계약 (DB·화면 변경 없음)
+
+Claude Code. 브랜치 `crm-1b`. `fs/crm/interface.py` 신설(제공 6종) · `fs/erp/interface.py`에
+소비 3종. **마이그레이션 0건, 화면 0.**
+
+## CRM이 내주는 것
+`accounts(ready_for_erp)` · `quote_requests(since)` · `quality_inquiries(since)` ·
+`pipeline_summary(month)` + EIP용 `pending_tasks(hr_employee_code)` · `lookup(code)`.
+
+**아직 넘기지 않은 것만 내준다.** `accounts`는 기본으로 **ERP 거래처 코드가 없는 고객사만**
+준다(또 만들지 않게). `quote_requests`는 취소한 요청을 빼고 **요청 시점 품목 스냅샷**을 함께
+내보낸다 — 뒤에 기회 품목이 바뀌어도 움직이지 않는다. `quality_inquiries`는 사람이
+"QMS 클레임으로 전환"을 누른 것(`TRANSFERRED`)만이다.
+
+`pipeline_summary`는 **예상 마감월** 기준이고 **열린 단계만** 센다. 예측은 Σ(금액 × 확률)인데
+확률은 단계 기본값이 아니라 **기회에 저장된 값**이다(Q3 — 조정할 수 있다). 수주·실주는
+파이프라인 금액에서 빠지고 따로 센다.
+
+## ERP가 돌려주는 것
+- `crm_imports()` — 가져간 것 `[{kind, ref, localCode, localName}]`. kind는 **ACCOUNT·QUOTE_REQUEST 둘**이고
+  `plm_imports`와 같은 모양이되 리비전이 없다. 견적 개정본은 같은 요청에서 나온 같은 견적이라
+  **1차만** 센다(부분 유니크와 같은 기준).
+- `sales_orders_for_crm(since)` — 수주. CRM이 읽어 그 기회에 "수주 확인"을 **제안**하고 처리는 사람이 한다(Q2).
+  금액은 수주 줄의 (수량 × 단가 − 할인) 합이고 **세액은 빼고** 센다.
+- `partner_summary(partner_codes)` — 수주·매출·채권. **거래가 없는 거래처는 키가 없다**(0원과 구분).
+  채권 잔액은 기간이 아니라 지금 남은 금액(원금 − 수금 소명 − 조정)이라 매출과 더하지 않는다
+  — `sales_summary`와 같은 규칙이다.
+
+## 이미 있어서 만들지 않은 것
+QMS `claims(customer_code)`와 TMS `deliveries(since)`는 그대로 쓴다. **클레임은 QMS가 소유하고
+CRM은 읽기만 한다**(DSN-14 Q4). 다만 `deliveries`는 ERP 출하지시 번호로 오므로 고객 360에서
+고객별로 가르려면 ERP를 한 번 더 거쳐야 한다 — 1f에서 쓸 때 드러날 자리다.
+
+## 확인
+- `backend/tests/test_crm_interfaces.py` **8건** — 꺼짐 None · 이미 가져간 고객사 보류 · 품목 스냅샷·취소 제외 · 전환한 품질 문의만 · 파이프라인 가중 · ERP 되묻기 · 거래 요약(없으면 키 없음) · EIP 둘.
+- `conftest.py`에 `PROVIDERS["crm"] = ("erp", "qms", "tms")`. CRM 시드는 1f라서 **`EMPTY_MODULES`로 빈 채 열어 둔다**.
+- `test_plm_interfaces.py`·`test_erp_interfaces.py` **16건** 통과(ERP 계약을 더한 뒤에도 그대로).
+- 로컬 CI 전체는 **미실행**(1f 끝에 한 번).
+
 # 2026-12-30 CRM-1a — 고객·영업 DB (화면 없음)
 
 Claude Code. 브랜치 `crm-1a`. 마이그레이션 **`crm1`**(123문, down `plm1`), `tools/apply_crm1.py` 신설.
