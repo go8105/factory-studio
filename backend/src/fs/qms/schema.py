@@ -288,3 +288,14 @@ class PlmEcoImport(ApiModel):
     change_type: Literal["MAN", "MACHINE", "MATERIAL", "METHOD"] = Field(
         "MATERIAL", alias="changeType"
     )
+
+
+class CrmClaimReceive(ApiModel):
+    """CRM 품질 문의를 클레임으로 받는다 (DSN-25 F32).
+
+    수량과 심각도는 문의에 없다 — **접수하는 사람이 적는다**(qms.claim의 `qty > 0` CHECK).
+    """
+
+    inquiry_no: str = Field(alias="inquiryNo", min_length=1, max_length=30)
+    qty: str = Field(pattern=QTY)
+    severity: Severity

@@ -149,7 +149,7 @@ def _insert_lines(connection, scoped, table: str, parent: str, parent_id: int, r
 QUOTE_SQL = """
 SELECT * FROM (
   SELECT q.id, q.quote_no, q.revision_no, q.partner_id, q.quoted_on, q.valid_until,
-         q.status, q.remark, q.created_at,
+         q.status, q.remark, q.created_at, q.crm_quote_request_no,
          q.revision_no = max(q.revision_no) OVER (PARTITION BY q.quote_no) is_latest,
          count(*) OVER (PARTITION BY q.quote_no) revision_count,
          (SELECT min(o.id) FROM erp.sales_order o

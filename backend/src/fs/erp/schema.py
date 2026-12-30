@@ -784,3 +784,15 @@ class PlmImport(ApiModel):
     """PLM에서 가져올 부품 번호들 (DSN-24 Q1). 이미 같은 리비전이면 그대로 둔다."""
 
     part_nos: list[str] = Field(alias="partNos", min_length=1, max_length=200)
+
+
+class CrmAccountImport(ApiModel):
+    """CRM 고객사 코드로 거래처를 만든다 (DSN-25 Q1)."""
+
+    codes: list[str] = Field(min_length=1, max_length=200)
+
+
+class CrmQuoteImport(ApiModel):
+    """CRM 견적 요청 번호로 견적 초안을 만든다 (DSN-25 Q2)."""
+
+    request_nos: list[str] = Field(alias="requestNos", min_length=1, max_length=200)

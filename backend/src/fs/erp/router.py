@@ -14,6 +14,7 @@ from fs.erp import (
     budget,
     closing,
     cost,
+    crm_import,
     dashboard,
     expenses,
     funds,
@@ -1853,3 +1854,38 @@ def post_plm_import(
 ):
     key = mutation(context, x_csrf_token, idempotency_key)
     return {"data": plm_parts.import_parts(context, payload.part_nos, key)}
+
+
+# ---- CRM에서 가져오기 (DSN-25 Q1·Q2) ----
+@router.get("/crm-accounts")
+def list_crm_accounts(context: Auth):
+    """거래처로 만들 CRM 고객사. CRM이 꺼져 있으면 sourceOff='crm'."""
+    return {"data": crm_import.account_candidates(context)}
+
+
+@router.post("/crm-account-imports")
+def post_crm_account_import(
+    payload: schema.CrmAccountImport,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": crm_import.import_accounts(context, payload.codes, key)}
+
+
+@router.get("/crm-quote-requests")
+def list_crm_quote_requests(context: Auth):
+    """견적 초안으로 만들 CRM 견적 요청. 거래처가 없으면 받을 수 없다고 말한다."""
+    return {"data": crm_import.quote_candidates(context)}
+
+
+@router.post("/crm-quote-imports")
+def post_crm_quote_import(
+    payload: schema.CrmQuoteImport,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": crm_import.import_quotes(context, payload.request_nos, key)}

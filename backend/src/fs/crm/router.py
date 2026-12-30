@@ -16,7 +16,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.crm import customer, engage, masters, sales
+from fs.crm import analytics, customer, engage, masters, outside, sales
 from fs.crm.schema import (
     AccountCreate,
     AccountUpdate,
@@ -489,3 +489,44 @@ def post_inquiry_transfer(
 def get_campaign_performance(campaign_id: int, context: Auth) -> dict:
     """리드·전환·기회·수주 금액. 조회 계산이고 저장하지 않는다(F42)."""
     return {"data": engage.performance(context, campaign_id)}
+
+
+# ---- CR-01 대시보드 · CR-09 실적·예측 ----
+@router.get("/dashboard")
+def get_dashboard(context: Auth) -> dict:
+    return {"data": analytics.dashboard(context)}
+
+
+@router.get("/performance")
+def get_performance(context: Auth) -> dict:
+    return {"data": analytics.performance(context)}
+
+
+# ---- 밖에서 읽어 오는 것 ----
+@router.get("/accounts/{account_id}/360")
+def get_customer_360(account_id: int, context: Auth) -> dict:
+    """고객 360. 꺼진 솔루션은 `erpOff`/`qmsOff`/`tmsOff`로 '모름'을 말한다."""
+    return {"data": outside.customer_360(context, account_id)}
+
+
+@router.get("/partner-links")
+def list_partner_links(context: Auth) -> dict:
+    """ERP가 만든 거래처 가운데 아직 안 이어진 고객사."""
+    return {"data": outside.partner_links(context)}
+
+
+@router.post("/partner-links")
+def post_partner_links(
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    """거래처 코드를 고객사에 적는다. **자동 동기화가 아니라 사람이 누른다**(Q1)."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": outside.link_partners(context, key)}
+
+
+@router.get("/won-suggestions")
+def list_won_suggestions(context: Auth) -> dict:
+    """ERP에 수주가 잡혔는데 기회는 아직 열려 있는 것(Q2)."""
+    return {"data": outside.won_suggestions(context)}

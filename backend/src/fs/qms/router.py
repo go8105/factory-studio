@@ -10,7 +10,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.qms import plm_changes, service
+from fs.qms import crm_claims, plm_changes, service
 from fs.qms.schema import (
     CalibrationCreate,
     CapaCreate,
@@ -24,6 +24,7 @@ from fs.qms.schema import (
     ClaimInvestigate,
     ClaimRespond,
     ClaimUpdate,
+    CrmClaimReceive,
     DefectCountIn,
     DefectTypeCreate,
     DefectTypeUpdate,
@@ -940,3 +941,22 @@ def post_plm_import(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": plm_changes.import_eco(context, payload.model_dump(), key)}
+
+
+# ---- CRM 품질 문의 접수 (DSN-14 Q4 · DSN-25 F32) ----
+@router.get("/crm-inquiries")
+def list_crm_inquiries(context: Auth):
+    """CRM이 넘긴 품질 문의. CRM이 꺼져 있으면 sourceOff='crm'."""
+    return {"data": crm_claims.candidates(context)}
+
+
+@router.post("/crm-claims", status_code=201)
+def post_crm_claim(
+    payload: CrmClaimReceive,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    """수량과 심각도는 **접수하는 사람이 적는다** — 문의에는 그 둘이 없다."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": crm_claims.receive(context, payload.model_dump(), key)}
