@@ -192,6 +192,20 @@ EXPECTED_COUNTS = {
     "plm.project": 1,
     "plm.gate": 4,
     "plm.gate_deliverable": 6,
+    # CRM — 거래처 연결·견적 초안·클레임 접수는 하나도 해 두지 않는다(직접 해 볼 몫).
+    "crm.sales_rep": 2,
+    "crm.campaign": 2,
+    "crm.account": 3,
+    "crm.contact": 4,
+    "crm.lead": 3,
+    "crm.opportunity": 4,
+    "crm.stage_history": 7,
+    "crm.opportunity_item": 4,
+    "crm.quote_request": 1,
+    "crm.quote_request_line": 2,
+    "crm.activity": 4,
+    "crm.task": 3,
+    "crm.inquiry": 3,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
 # 행 수가 기준일에 따라 달라지는 표(달의 길이·기준일까지의 날짜). V-HR에서 규칙으로 본다.
@@ -216,15 +230,17 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16512 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16554 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")
     # FS-025c: BEMS +4,218. FS-028a: spc 모듈 행 +1. FS-026: WMS 예시 +22. FS-028c: SPC +2,752. FS-030a: gw 모듈 행 +1. FS-029a: cmms 모듈 행 +1(업무 시드는 각 c 단계).
     # DSN-23 1g: TMS 예시 +33(기준정보 21 · 운행 3 · 방문 3 · 비용 5 — 정산서는 넣지 않는다).
     # DSN-24 1g: PLM 예시 +60(품목 11 · 리비전·구성 16 · 문서 8 · 변경 14 · 개발 11 — 원가는 넣지 않는다).
+    # DSN-25 1f: CRM 예시 +42(기준정보 11 · 리드 3 · 기회·이력·품목 15 · 견적 요청 3 · 활동·할 일·문의 10 — 연계는 넣지 않는다).
     validate_gw(connection, workspace_id, generation_id)
     results["V-PLM"] = validate_plm(connection, workspace_id, generation_id)
+    results["V-CRM"] = validate_crm(connection, workspace_id, generation_id)
     results["V-GW"] = (
         "GW 19개 표: 사건 JSON·알림 대상·채팅 순번/읽음·댓글 이력·종일 일정 검증"
     )
@@ -836,3 +852,64 @@ def validate_plm(connection, workspace_id, generation_id):
     )
     _require(shared == 6, f"V-PLM shared part numbers={shared}")
     return f"배포 {released}건(모두 ECO 경유), 가져오기 0건(직접 해 볼 몫)"
+
+
+def validate_crm(connection, workspace_id, generation_id):
+    """CRM 시드의 약속 — 연계는 하나도 해 두지 않는다(DSN-25 1f).
+
+    거래처 연결·견적 초안·클레임 접수는 **방문자가 직접 누를 몫**이다. 미리 채워 두면
+    CR-03·E-02·Q-09에 할 일이 남지 않는다. 수주·실주도 없어야 전환율이 '없음'으로 시작한다.
+    """
+    params = {"w": workspace_id, "g": generation_id}
+    taken = sum(
+        _scalar(
+            connection,
+            f"SELECT count(*) FROM {table} WHERE workspace_id=:w AND generation_id=:g "
+            f"AND {column} IS NOT NULL",
+            params,
+        )
+        for table, column in (
+            ("crm.account", "erp_partner_code"),
+            ("erp.partner", "crm_account_code"),
+            ("erp.quotation", "crm_quote_request_no"),
+            ("qms.claim", "crm_inquiry_no"),
+            ("crm.opportunity", "erp_order_no"),
+        )
+    )
+    _require(taken == 0, f"V-CRM pre-linked rows={taken}")
+    closed = _scalar(
+        connection,
+        "SELECT count(*) FROM crm.opportunity WHERE workspace_id=:w "
+        "AND generation_id=:g AND stage IN ('WON','LOST')",
+        params,
+    )
+    _require(closed == 0, f"V-CRM closed opportunities={closed}")
+    # 고객사 코드는 ERP 거래처 코드의 원천이다 — 코드북 거래처와 겹치면 E-15에서 막힌다.
+    collide = _scalar(
+        connection,
+        "SELECT count(*) FROM crm.account a JOIN erp.partner p "
+        " ON p.workspace_id=a.workspace_id AND p.generation_id=a.generation_id "
+        " AND p.partner_code=a.code "
+        "WHERE a.workspace_id=:w AND a.generation_id=:g",
+        params,
+    )
+    _require(collide == 0, f"V-CRM account code collides with a partner={collide}")
+    # 견적 요청 품목은 ERP 품목표에 있어야 E-02가 받을 수 있다.
+    missing = _scalar(
+        connection,
+        "SELECT count(*) FROM crm.quote_request_line l "
+        "WHERE l.workspace_id=:w AND l.generation_id=:g AND NOT EXISTS ("
+        " SELECT 1 FROM erp.item i WHERE i.workspace_id=l.workspace_id "
+        "  AND i.generation_id=l.generation_id AND i.item_code=l.item_code)",
+        params,
+    )
+    _require(missing == 0, f"V-CRM quote lines missing an ERP item={missing}")
+    # 넘긴 품질 문의가 하나 있어야 Q-09에서 받아 볼 수 있다.
+    transferred = _scalar(
+        connection,
+        "SELECT count(*) FROM crm.inquiry WHERE workspace_id=:w "
+        "AND generation_id=:g AND status='TRANSFERRED'",
+        params,
+    )
+    _require(transferred == 1, f"V-CRM transferred inquiries={transferred}")
+    return "연계 0건(직접 해 볼 몫), 수주·실주 0건, 넘긴 품질 문의 1건"

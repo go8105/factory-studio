@@ -130,22 +130,25 @@
       "abbr": "CRM",
       "name": "고객·영업",
       "layer": "제품/영업",
-      "status": "planned",
-      "to": null,
-      "summary": "영업 기회·고객 클레임 관리",
+      "status": "implemented",
+      "to": "/crm",
+      "summary": "잠재 고객·영업 기회·견적 요청과 고객 360, 활동·문의·캠페인",
       "receives": [
-        "ERP 출하·매출 이력",
-        "QMS 판정 결과"
+        "ERP 수주·매출·채권 → 고객 360·등급",
+        "QMS 클레임 → 고객 360",
+        "TMS 배송 → 고객 360"
       ],
       "gives": [
-        "영업 기회 → ERP 견적·수주",
-        "고객 클레임 → QMS"
+        "고객사 → ERP 거래처",
+        "견적 요청 → ERP 견적 초안",
+        "품질 문의 → QMS 클레임",
+        "파이프라인 예측 → EIP·SCM"
       ],
       "rel": [
         "erp",
-        "qms"
+        "qms",
+        "tms"
       ],
-      "order": 6,
       "field": "영업·제품"
     },
     {

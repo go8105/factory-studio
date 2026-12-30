@@ -4,9 +4,11 @@ import { NotFound } from "../shared/components";
 import { Accounts } from "./Accounts";
 import { Activities } from "./Activities";
 import { Campaigns } from "./Campaigns";
+import { Dashboard } from "./Dashboard";
 import { CrmLayout } from "./CrmLayout";
 import { Inquiries } from "./Inquiries";
 import { Leads } from "./Leads";
+import { Performance } from "./Performance";
 import { Opportunities } from "./Opportunities";
 import { Pipeline } from "./Pipeline";
 import { Reps } from "./Reps";
@@ -20,6 +22,8 @@ export default function CrmRoutes() {
         <Route path="accounts" element={<Accounts />} />
         <Route path="opportunities" element={<Opportunities />} />
         <Route path="pipeline" element={<Pipeline />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="performance" element={<Performance />} />
         <Route path="activities" element={<Activities />} />
         <Route path="inquiries" element={<Inquiries />} />
         <Route path="campaigns" element={<Campaigns />} />

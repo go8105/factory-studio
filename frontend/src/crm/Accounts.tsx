@@ -1,7 +1,7 @@
 // CR-03 고객사 — 고객사와 그 담당자 (DSN-25 F02·F03·F05·Q1).
 // **고객사는 CRM이 소유한다.** ERP 거래처 코드는 ERP가 "CRM에서 가져오기"로 거래처를 만든
 // 뒤에 붙는 칸이라 여기서 적지 않는다 — 보여 주기만 한다.
-// 고객 360의 ERP·QMS·TMS 탭과 등급은 1f에서 붙는다.
+// 고객 360(ERP·QMS·TMS·등급)은 상세 패널 아래에 붙는다 — 읽기만 한다.
 import { useState } from "react";
 import {
   Badge,
@@ -13,6 +13,8 @@ import {
   type Column,
 } from "../shared/components";
 import { useApiLists } from "../shared/hooks";
+import { Customer360 } from "./Customer360";
+import { PartnerLinks } from "./PartnerLinks";
 import {
   CODE_PATTERN,
   MasterScreen,
@@ -50,6 +52,7 @@ const BLANK_CONTACT = {
 
 export function Accounts() {
   const [selected, setSelected] = useState<Account>();
+  const [reload, setReload] = useState(0);
   const [contact, setContact] = useState(BLANK_CONTACT);
   const { data } = useApiLists<[SalesRep[]]>(CRM, ["/sales-reps?limit=200"]);
   const reps = data?.[0];
@@ -221,10 +224,12 @@ export function Accounts() {
 
   return (
     <>
-      <MasterScreen spec={spec} />
+      <PartnerLinks onLinked={() => setReload((n) => n + 1)} />
+      {/* 코드를 이으면 목록의 거래처 칸이 달라진다 — 공통 화면을 통째로 다시 그린다. */}
+      <MasterScreen key={reload} spec={spec} />
       {selected && (
         <DetailPanel
-          title={`${selected.code} ${selected.name} 담당자`}
+          title={`${selected.code} ${selected.name}`}
           onClose={() => setSelected(undefined)}
         >
           <p className="muted">
@@ -303,6 +308,7 @@ export function Accounts() {
               담당자 추가
             </button>
           </form>
+          <Customer360 accountId={selected.id} />
         </DetailPanel>
       )}
     </>

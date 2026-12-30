@@ -1359,6 +1359,12 @@
       "title": "고객·영업",
       "screens": [
         {
+          "path": "dashboard",
+          "id": "CR-01",
+          "label": "영업 대시보드",
+          "group": "개요"
+        },
+        {
           "path": "leads",
           "id": "CR-02",
           "label": "잠재 고객",
@@ -1393,6 +1399,12 @@
           "id": "CR-07",
           "label": "고객 문의",
           "group": "고객"
+        },
+        {
+          "path": "performance",
+          "id": "CR-09",
+          "label": "영업 실적·예측",
+          "group": "분석"
         },
         {
           "path": "campaigns",

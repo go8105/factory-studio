@@ -15,6 +15,7 @@ import {
   useDiscardGuard,
   type Column,
 } from "../shared/components";
+import { CrmClaimIntake } from "./CrmClaimIntake";
 import {
   CLAIM_STATUS,
   ClaimBadge,
@@ -239,6 +240,7 @@ export function Claims() {
         확인 없이 회신하지 않도록 조사 → 회신 순서로만 갑니다. 연결한 부적합이
         모두 종결되어야 클레임이 닫힙니다.
       </p>
+      <CrmClaimIntake onReceived={() => setReload((n) => n + 1)} />
       {done && <p role="status">{done}</p>}
       <ErrorNotice error={error} retry={() => setReload((n) => n + 1)} />
       {!rows ? (

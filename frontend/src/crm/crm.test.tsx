@@ -384,3 +384,133 @@ it("CR-08 리드가 없으면 전환율은 0%가 아니라 '없음'이다", asyn
   fireEvent.click(await screen.findByRole("button", { name: "성과" }));
   expect(await screen.findByText("없음 (아직 리드가 없습니다)")).toBeVisible();
 });
+
+// ── CRM-1f — CR-01 대시보드 · CR-09 실적·예측 · 고객 360 ──────────────────────
+
+const DASHBOARD = {
+  today: "2026-12-30",
+  month: "2026-12",
+  pipeline: {
+    openCount: 2,
+    openAmount: "12000000",
+    weighted: "7200000",
+    wonAmount: "0",
+  },
+  openLeads: 1,
+  openTasks: 3,
+  lateTasks: 1,
+  openInquiries: 2,
+  staleOpps: 1,
+  staleDays: 30,
+  unlinkedAccounts: 0,
+  erpOff: false,
+  wonSuggestions: [],
+  recent: [],
+};
+
+it("CR-01 ERP가 꺼지면 수주를 '모른다'고 적는다", async () => {
+  mount("/crm/dashboard", {
+    [`GET ${C}/dashboard`]: ok({
+      ...DASHBOARD,
+      erpOff: true,
+      wonSuggestions: [],
+    }),
+  });
+  expect(await screen.findByText(/수주를 모릅니다/)).toBeVisible();
+});
+
+it("CR-01 수주 확인 제안은 짐작인지 밝힌다", async () => {
+  mount("/crm/dashboard", {
+    [`GET ${C}/dashboard`]: ok({
+      ...DASHBOARD,
+      wonSuggestions: [
+        {
+          orderNo: "SO-0001",
+          orderedOn: "2026-12-20",
+          amount: "12000000",
+          partnerCode: "C-001",
+          partnerName: "가온전자",
+          oppId: 1,
+          oppNo: "OPP-20261230-001",
+          oppTitle: "커넥터 연간 계약",
+          oppAmount: "12000000",
+          stage: "QUOTE",
+          certain: false,
+        },
+      ],
+    }),
+  });
+  expect(await screen.findByText("거래처가 같아 골랐습니다")).toBeVisible();
+});
+
+it("CR-09 닫힌 기회가 없으면 전환율은 0%가 아니라 '없음'이다", async () => {
+  mount("/crm/performance", {
+    [`GET ${C}/performance`]: ok({
+      months: ["2026-12"],
+      reps: [
+        {
+          id: 1,
+          code: "SR-01",
+          name: "박영업",
+          openCount: 2,
+          openAmount: "12000000",
+          weighted: "7200000",
+          wonCount: 0,
+          wonAmount: "0",
+          lostCount: 0,
+          winRate: null,
+        },
+      ],
+      forecast: [
+        {
+          month: "2026-12",
+          openCount: 2,
+          openAmount: "12000000",
+          weighted: "7200000",
+          wonAmount: "0",
+        },
+      ],
+      byStage: {},
+      staleDays: 30,
+    }),
+  });
+  expect(await screen.findByText("없음 (닫힌 기회 없음)")).toBeVisible();
+});
+
+it("고객 360은 거래처가 없으면 ERP를 읽지 않고 안내한다", async () => {
+  mount("/crm/accounts", {
+    [`GET ${C}/accounts`]: ok([
+      {
+        id: 1,
+        code: "C-001",
+        name: "가온전자",
+        industry: "전자부품",
+        businessNo: null,
+        address: null,
+        tags: null,
+        erpPartnerCode: null,
+        repId: null,
+        isActive: true,
+      },
+    ]),
+    [`GET ${C}/sales-reps`]: ok([]),
+    [`GET ${C}/partner-links`]: ok({ sourceOff: null, rows: [] }),
+    [`GET ${C}/accounts/1/contacts`]: ok([]),
+    [`GET ${C}/accounts/1/360`]: ok({
+      accountId: 1,
+      code: "C-001",
+      name: "가온전자",
+      erpPartnerCode: null,
+      erpOff: false,
+      trade: null,
+      yearSales: null,
+      grade: null,
+      qmsOff: false,
+      claims: [],
+      tmsOff: false,
+      deliveries: [],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "담당자" }));
+  expect(await screen.findByText(/ERP 거래처가 아직 없습니다/)).toBeVisible();
+});

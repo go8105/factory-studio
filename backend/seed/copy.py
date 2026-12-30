@@ -873,6 +873,28 @@ def _column_expression(table_name: str, column: str, type_name: str) -> str:
             f"+ (:target_date - :source_date), 'YYYYMMDD') || substr(src.\"{column}\", 12)"
         )
     if (table_name, column) in {
+        ("crm.lead", "lead_no"),
+        ("crm.quote_request", "request_no"),
+        # ERP 견적이 쥔 CRM 요청 번호는 CRM 쪽 번호의 스냅샷이다(FK가 아니라 코드 문자열).
+        ("erp.quotation", "crm_quote_request_no"),
+    }:
+        # LD-/QR-YYYYMMDD-NNN: 접두어가 두 글자라 자르는 자리가 하나씩 앞이다.
+        return (
+            f'left(src."{column}", 3) || to_char(to_date(substr(src."{column}", 4, 8), \'YYYYMMDD\') '
+            f"+ (:target_date - :source_date), 'YYYYMMDD') || substr(src.\"{column}\", 12)"
+        )
+    if (table_name, column) in {
+        ("crm.opportunity", "opp_no"),
+        ("crm.inquiry", "inquiry_no"),
+        # 클레임이 쥔 CRM 문의 번호는 CRM 쪽 번호의 스냅샷이다(FK가 아니라 코드 문자열).
+        ("qms.claim", "crm_inquiry_no"),
+    }:
+        # OPP-/INQ-YYYYMMDD-NNN: 접두어가 세 글자다.
+        return (
+            f'left(src."{column}", 4) || to_char(to_date(substr(src."{column}", 5, 8), \'YYYYMMDD\') '
+            f"+ (:target_date - :source_date), 'YYYYMMDD') || substr(src.\"{column}\", 13)"
+        )
+    if (table_name, column) in {
         ("plm.ecr", "ecr_no"),
         ("plm.eco", "eco_no"),
         ("plm.project", "project_no"),

@@ -76,6 +76,12 @@ export const solutions = [
     to: "/plm",
   },
   {
+    key: "crm",
+    name: "고객·영업",
+    description: "잠재 고객에서 영업 기회와 견적 요청, 고객 360까지",
+    to: "/crm",
+  },
+  {
     key: "gw",
     name: "그룹웨어",
     description: "기안·순차 결재에서 게시·정정 기록까지",
@@ -252,6 +258,12 @@ function AppIcon({ kind }: { kind: (typeof solutions)[number]["key"] }) {
             strokeLinecap="round"
           />
           <circle cx="34" cy="34" r="7" fill="#a69574" />
+        </>
+      ) : kind === "crm" ? (
+        <>
+          <path d="M8 36c0-7 5-11 11-11s11 4 11 11Z" fill="#5d6f7e" />
+          <circle cx="19" cy="17" r="7" fill="#8c93a0" />
+          <path d="M30 10h12v10H36l-4 4v-4h-2Z" fill="#a69574" />
         </>
       ) : kind === "wms" ? (
         <>
