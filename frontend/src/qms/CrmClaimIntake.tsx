@@ -35,7 +35,7 @@ export function CrmClaimIntake({ onReceived }: { onReceived: () => void }) {
   const found = data?.[0];
 
   // CRM이 꺼졌거나 넘어온 문의가 없으면 조용히 비운다.
-  if (!found || found.sourceOff || found.rows.length === 0) return null;
+  if (found?.sourceOff || !found?.rows?.length) return null;
 
   const of = (ref: string) => draft[ref] ?? { qty: "", severity: "MAJOR" };
 
