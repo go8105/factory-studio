@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -171,3 +171,67 @@ class OpportunityItemUpdate(ApiModel):
 
 class QuoteRequestCreate(ApiModel):
     note: str | None = Field(None, max_length=500)
+
+
+ActivityKind = Literal["VISIT", "CALL", "MAIL", "MEETING"]
+CampaignKind = Literal["EXHIBITION", "SEMINAR", "WEB", "REFERRAL", "COLD", "OTHER"]
+InquiryKind = Literal["DELIVERY", "QUOTE", "TECH", "QUALITY", "OTHER"]
+
+
+class CampaignCreate(ApiModel):
+    code: Code
+    name: str = Field(min_length=1, max_length=200)
+    kind: CampaignKind
+    start_on: date = Field(alias="startOn")
+    end_on: date | None = Field(None, alias="endOn")
+    budget: str | None = Field(None, pattern=AMOUNT)
+
+
+class CampaignUpdate(ApiModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    kind: CampaignKind | None = None
+    start_on: date | None = Field(None, alias="startOn")
+    end_on: date | None = Field(None, alias="endOn")
+    budget: str | None = Field(None, pattern=AMOUNT)
+
+
+class ActivityCreate(ApiModel):
+    """고객사·기회·잠재 고객 가운데 **하나 이상**에 걸어야 한다(DB CHECK)."""
+
+    kind: ActivityKind
+    subject: str = Field(min_length=1, max_length=200)
+    note: str | None = Field(None, max_length=2000)
+    result: str | None = Field(None, max_length=300)
+    rep_id: int = Field(alias="repId")
+    account_id: int | None = Field(None, alias="accountId")
+    opportunity_id: int | None = Field(None, alias="opportunityId")
+    lead_id: int | None = Field(None, alias="leadId")
+    occurred_at: datetime = Field(alias="occurredAt")
+
+
+class TaskCreate(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    due_on: date = Field(alias="dueOn")
+    rep_id: int = Field(alias="repId")
+    account_id: int | None = Field(None, alias="accountId")
+    opportunity_id: int | None = Field(None, alias="opportunityId")
+
+
+class TaskMove(ApiModel):
+    to: Literal["OPEN", "DONE", "CANCELLED"]
+
+
+class InquiryCreate(ApiModel):
+    """번호는 서버가 센다(`INQ-YYYYMMDD-NNN`)."""
+
+    account_id: int = Field(alias="accountId")
+    contact_id: int | None = Field(None, alias="contactId")
+    kind: InquiryKind
+    subject: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=2000)
+    item_code: str | None = Field(None, alias="itemCode", max_length=40)
+    lot_no: str | None = Field(None, alias="lotNo", max_length=50)
+
+
+class InquiryAnswer(ApiModel):
+    answer: str = Field(min_length=1, max_length=2000)

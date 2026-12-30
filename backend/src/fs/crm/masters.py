@@ -1,6 +1,6 @@
-"""CRM 기준정보 — 영업 담당자·고객사 (DSN-25 F02·F05·F06, 화면 CR-10·CR-03).
+"""CRM 기준정보 — 영업 담당자·고객사·캠페인 (DSN-25 F02·F05·F06·F41, 화면 CR-10·CR-03·CR-08).
 
-둘 다 공통 엔진(`fs.common.master`)에 **선언**만 한다. 목록·중복·참조·저장 SQL은 거기 한 벌뿐이다.
+셋 다 공통 엔진(`fs.common.master`)에 **선언**만 한다. 목록·중복·참조·저장 SQL은 거기 한 벌뿐이다.
 리드 전환과 고객 담당자는 기준정보가 아니라 `customer.py`가 갖는다 — 상태와 짝 규칙이 있다.
 
 **고객사는 CRM이 소유한다**(Q1). ERP가 "CRM에서 가져오기"로 거래처를 만들고, 그 코드를 여기
@@ -70,13 +70,32 @@ ACCOUNT = master.Master(
 )
 
 
+CAMPAIGN = master.Master(
+    module=MODULE,
+    table="crm.campaign",
+    columns=("code", "name", "kind", "start_on", "end_on", "budget"),
+    sort={"code": "code", "name": "name", "startOn": "start_on"},
+    default_sort="start_on DESC",
+    unique=("code",),
+    filters={"kind": "kind"},
+    references=(
+        master.Reference("crm.lead", "campaign_id", "잠재 고객"),
+        master.Reference("crm.opportunity", "campaign_id", "영업 기회"),
+    ),
+    not_found="캠페인을 찾을 수 없습니다.",
+    duplicate_field="code",
+    duplicate_message="이미 있는 캠페인 코드입니다.",
+    referenced_message="리드나 기회가 걸린 캠페인은 삭제할 수 없습니다.",
+)
+
+
 def _check_rep(connection, scoped, merged, _current, _row_id) -> None:
     if not _exists(connection, scoped, "crm.sales_rep", merged.get("rep_id")):
         raise _invalid("rep_id", "현재 공간의 영업 담당자를 고르세요.")
 
 
 def _crud(declared: master.Master, check: master.Check | None = None):
-    """목록·등록·수정·삭제 네 함수를 한 벌로. 두 표가 같은 모양이다."""
+    """목록·등록·수정·삭제 네 함수를 한 벌로. 세 표가 같은 모양이다."""
 
     def listing(context: AuthContext, **kwargs):
         return master.listing(declared, context, **kwargs)
@@ -94,4 +113,5 @@ def _crud(declared: master.Master, check: master.Check | None = None):
 
 
 reps, create_rep, update_rep, delete_rep = _crud(SALES_REP)
+campaigns, create_campaign, update_campaign, delete_campaign = _crud(CAMPAIGN)
 accounts, create_account, update_account, delete_account = _crud(ACCOUNT, _check_rep)

@@ -16,12 +16,17 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.crm import customer, masters, sales
+from fs.crm import customer, engage, masters, sales
 from fs.crm.schema import (
     AccountCreate,
     AccountUpdate,
+    ActivityCreate,
+    CampaignCreate,
+    CampaignUpdate,
     ContactCreate,
     ContactUpdate,
+    InquiryAnswer,
+    InquiryCreate,
     LeadConvert,
     LeadCreate,
     LeadMove,
@@ -34,6 +39,8 @@ from fs.crm.schema import (
     RepCreate,
     RepUpdate,
     StageMove,
+    TaskCreate,
+    TaskMove,
 )
 
 router = APIRouter()
@@ -351,3 +358,134 @@ def post_quote_request_cancel(
 def get_pipeline(context: Auth, month: str | None = None) -> dict:
     """단계 칸반. 열린 기회만 세우고 30일 넘게 머문 것을 정체로 표시한다."""
     return {"data": sales.pipeline(context, month)}
+
+
+_master_routes(
+    "/campaigns",
+    (
+        masters.campaigns,
+        masters.create_campaign,
+        masters.update_campaign,
+        masters.delete_campaign,
+    ),
+    CampaignCreate,
+    CampaignUpdate,
+    nullable=frozenset({"end_on", "budget"}),
+)
+
+
+# ---- 영업 활동 (CR-06) ----
+@router.get("/activities")
+def list_activities(context: Auth) -> dict:
+    return {"data": engage.activities(context)}
+
+
+@router.post("/activities", status_code=201)
+def post_activity(
+    payload: ActivityCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.create_activity(context, payload.model_dump(), key)}
+
+
+@router.delete("/activities/{activity_id}", status_code=204)
+def remove_activity(
+    activity_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> Response:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    engage.delete_activity(context, activity_id, key)
+    return Response(status_code=204)
+
+
+# ---- 할 일 (CR-06) ----
+@router.get("/tasks")
+def list_tasks(context: Auth) -> dict:
+    return {"data": engage.tasks(context)}
+
+
+@router.post("/tasks", status_code=201)
+def post_task(
+    payload: TaskCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.create_task(context, payload.model_dump(), key)}
+
+
+@router.post("/tasks/{task_id}/move")
+def post_task_move(
+    task_id: int,
+    payload: TaskMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.move_task(context, task_id, payload.to, key)}
+
+
+# ---- 고객 문의 (CR-07) ----
+@router.get("/inquiries")
+def list_inquiries(context: Auth) -> dict:
+    return {"data": engage.inquiries(context)}
+
+
+@router.post("/inquiries", status_code=201)
+def post_inquiry(
+    payload: InquiryCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.create_inquiry(context, payload.model_dump(), key)}
+
+
+@router.post("/inquiries/{inquiry_id}/answer")
+def post_inquiry_answer(
+    inquiry_id: int,
+    payload: InquiryAnswer,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.answer_inquiry(context, inquiry_id, payload.answer, key)}
+
+
+@router.post("/inquiries/{inquiry_id}/close")
+def post_inquiry_close(
+    inquiry_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.close_inquiry(context, inquiry_id, key)}
+
+
+@router.post("/inquiries/{inquiry_id}/transfer")
+def post_inquiry_transfer(
+    inquiry_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    """품질 문의를 QMS 클레임 후보로. 접수 상태에서만 넘긴다(Q4)."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": engage.transfer_inquiry(context, inquiry_id, key)}
+
+
+# ---- 캠페인 성과 (CR-08) ----
+@router.get("/campaigns/{campaign_id}/performance")
+def get_campaign_performance(campaign_id: int, context: Auth) -> dict:
+    """리드·전환·기회·수주 금액. 조회 계산이고 저장하지 않는다(F42)."""
+    return {"data": engage.performance(context, campaign_id)}
