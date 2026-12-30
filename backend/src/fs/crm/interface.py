@@ -297,7 +297,14 @@ def pending_tasks(
         {**_s(scoped), "code": hr_employee_code},
     ).scalar_one()
     return (
-        [{"kind": "TASK", "label": "영업 할 일", "count": count, "path": "/crm/activities"}]
+        [
+            {
+                "kind": "TASK",
+                "label": "영업 할 일",
+                "count": count,
+                "path": "/crm/activities",
+            }
+        ]
         if count
         else []
     )

@@ -99,7 +99,7 @@ def _to_quote(client, created, opp):
 
 def test_a_erp_makes_the_partner_crm_does_not(pipeline):
     """**CRM은 거래처를 만들지 않는다.** ERP가 가져가고, CRM은 그 결과를 되읽어 잇는다(Q1)."""
-    client, created, _, account, _ = pipeline
+    client, created, _, _, _ = pipeline
 
     # 누르기 전에는 아무것도 이어지지 않는다.
     assert _rows(client, f"{CRM}/partner-links")["rows"] == []
