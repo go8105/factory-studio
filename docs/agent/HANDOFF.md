@@ -1,3 +1,14 @@
+## 2026-12-30 CRM-1a — 고객·영업 DB (다음: CRM-1b 교차 조회)
+
+- **브랜치**: `crm-1a` (main `db7a5dce` 기준). **담당**: Claude Code. **DB만, 화면 0.** 표 331 → **344**, FK 835 → **869**.
+- **끝난 것**: DSN-25 §7-2 단계표 · `tools/apply_crm1.py` · 마이그레이션 `crm1`(123문, down `plm1`) · `fs/common/modules.py`에 `crm` · ERD·DB설계서 갱신 · `copy.py` 복사 성능 회복. 자세한 것은 `docs/progress.md` 맨 위.
+- **다음 할 일**: **CRM-1b 교차 조회 계약** — ERP `crm_imports()`·`sales_orders_for_crm(since)`·`partner_summary(partner_codes)` 신설 · CRM 제공 `accounts(ready_for_erp)`·`quote_requests(since)`·`quality_inquiries(since)`·`pipeline_summary(month)` + EIP용 `pending_tasks`·`lookup`. QMS `claims`·TMS `deliveries`는 이미 있다.
+- **주의**:
+  - **운영은 `b405f78`**(PLM까지). 진입 화면 수정 `db7a5dce`는 main에만 있고 **아직 배포 안 했다** — 다음 배포에 함께 올라간다.
+  - **게스트 복사 여유가 0.08초뿐이다**(중앙값 1.92 / 한도 2.0). SCM 9표가 들어가면 또 넘긴다. **한도를 올리지 말고** 임시 ID 지도 98개의 CREATE/DROP(약 0.37초)을 고칠 것 — `test_seed.py`의 추이 주석에 적어 뒀다.
+  - **시드 없는 솔루션은 검사에서 `EMPTY_MODULES`로 열어야 `module_available`이 켜진다**(PLM에서 배운 것, CRM 1c부터 해당).
+  - 1f가 ERP·QMS 화면을 건드린다. PLM-1g와 같은 자리이고 그래서 1f가 가장 무겁다.
+
 ## 2026-12-30 운영 배포 — PLM 1a~1g (b405f78)
 
 - **main = origin/main = `b405f78c`**, 운영 폴더 `b405f78`. PLM 1a~1g가 모두 운영에 올라갔다.

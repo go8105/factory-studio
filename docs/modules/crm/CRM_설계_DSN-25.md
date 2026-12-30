@@ -179,6 +179,25 @@
 | Q5 | **캠페인·리드 출처 분석** 포함(대량 메일 제외) | 포함 |
 | Q6 | 범위 확정 — 포함 17 + Q 4, 제외 2(메일·캘린더 연동, 대량 마케팅) | 제안대로 |
 
+### 7-2. 단계 (2026-12-30)
+
+| 단계 | 범위 |
+|---|---|
+| **1a DB** | 마이그레이션 `crm1`(crm 13표 + `core.workspace_module`·`core.app_review` 모듈 키 CHECK에 'crm' + **`erp.partner`의 `crm_account_code`·`erp.quotation`의 `crm_quote_request_no`**), `fs/common/modules.py`에 `crm`, schema.json·ERD·DB설계서 갱신 |
+| **1b 교차 조회 계약** | ERP `crm_imports()`·`sales_orders_for_crm(since)`·`partner_summary(partner_codes)` 신설 · CRM 제공 `accounts(ready_for_erp)`·`quote_requests(since)`·`quality_inquiries(since)`·`pipeline_summary(month)` + EIP용 `pending_tasks(hr_employee_code)`·`lookup(code)`. QMS `claims`·TMS `deliveries`는 이미 있다 |
+| **1c 고객·담당자** | CR-10 영업 담당자 · CR-02 잠재 고객 · CR-03 고객사·담당자 (CRM 솔루션 개통) |
+| **1d 영업 기회** | CR-04 영업 기회·기회 품목 · CR-05 파이프라인(단계 칸반·단계 이력) |
+| **1e 활동·문의·캠페인** | CR-06 활동·할 일 · CR-07 고객 문의 · CR-08 캠페인 |
+| **1f 연계·분석·시드** | 견적 요청 → **ERP "CRM에서 가져오기"**(거래처·견적 초안) · QMS 클레임 전환 · CR-09 실적·예측 · CR-01 대시보드 · 고객 360 탭(ERP·QMS·TMS) · 시드·도움말·런처 타일 |
+
+> **1f가 CRM 밖 화면 둘을 건드린다**(ERP 거래처·견적, QMS 클레임 접수). PLM-1g와 같은 자리다.
+
+#### 1a가 설계서보다 더 한 것
+§4-2는 "다른 스키마 변경 1건"(모듈 키)이라고 적었지만 **`erp.partner.crm_account_code`(Q1)와
+`erp.quotation.crm_quote_request_no`(Q2)가 목표 스키마에 있다**. 둘 다 부분 유니크를 달고 있어
+받는 쪽 표를 고쳐야 한다. 1f로 미루면 `crm2`를 따로 만들어야 하므로 1a에서 같이 넣는다
+(PLM-1a가 `erp.item`을 그렇게 했다).
+
 ### 7-1. 결정 기록 (2026-10-05 사용자 확정)
 
 | # | 결정 |

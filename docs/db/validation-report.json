@@ -1,12 +1,13 @@
 {
-  "task": "PLM-1a",
+  "task": "CRM-1a",
   "validation": "정적 메타데이터 검증 + FS-013 R1~R6",
   "database_applied": false,
-  "tables": 331,
+  "tables": 344,
   "tables_by_schema": {
     "bems": 21,
     "cmms": 12,
     "core": 19,
+    "crm": 13,
     "erp": 63,
     "fems": 25,
     "flow": 12,
@@ -20,10 +21,10 @@
     "tms": 10,
     "wms": 23
   },
-  "columns": 3805,
-  "foreign_keys": 835,
-  "constraints_and_policies": 2358,
-  "source_sha256": "12b8a4983fe9f7570523ee10b315a23ae49dec49993a5464b2102373642d2c5c",
+  "columns": 3964,
+  "foreign_keys": 869,
+  "constraints_and_policies": 2435,
+  "source_sha256": "be3609f0ed9038177667f26520b311a4b2a3600a4dd8eafd6745d95c5f424d3c",
   "errors": [],
   "not_tested": [
     "실제 DDL 적용",

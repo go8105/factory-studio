@@ -593,22 +593,29 @@ def copy_module_seed(
 # W0-2: 스키마 반영(reflection)이 게스트 복사 시간의 90%였다. 실행 중 스키마는 바뀌지 않으므로
 # DB·스키마별로 한 번만 반영한다. 마이그레이션 뒤에는 프로세스를 다시 시작한다(배포 절차와 같음).
 _CATALOG: dict[tuple[str, str], MetaData] = {}
+# 합친 결과도 캐시한다. 반영은 이미 한 번뿐이었지만 표 344개를 호출마다 새 MetaData로
+# 베끼고 있었다(`to_metadata`는 칸·제약·FK를 깊이 복사한다). 부르는 쪽은 `metadata.tables`를
+# 읽기만 하므로 같은 것을 돌려줘도 된다. CRM-1a에서 표가 13개 늘자 복사 중앙값이 한도를 넘겼다.
+_COMBINED: dict[tuple[str, tuple[str, ...]], MetaData] = {}
 _RAW_FKS: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
 _NULLABLE_FKS: dict[tuple[str, str], frozenset[str]] = {}
 
 
 def _reflected(connection: Connection, schemas: tuple[str, ...]) -> MetaData:
-    metadata = MetaData()
     database = connection.engine.url.render_as_string(hide_password=True)
-    for schema in schemas:
-        key = (database, schema)
-        if key not in _CATALOG:
-            cached = MetaData()
-            cached.reflect(connection, schema=schema)
-            _CATALOG[key] = cached
-        for table in _CATALOG[key].tables.values():
-            table.to_metadata(metadata)
-    return metadata
+    combined = (database, schemas)
+    if combined not in _COMBINED:
+        metadata = MetaData()
+        for schema in schemas:
+            key = (database, schema)
+            if key not in _CATALOG:
+                cached = MetaData()
+                cached.reflect(connection, schema=schema)
+                _CATALOG[key] = cached
+            for table in _CATALOG[key].tables.values():
+                table.to_metadata(metadata)
+        _COMBINED[combined] = metadata
+    return _COMBINED[combined]
 
 
 def _raw_foreign_keys(

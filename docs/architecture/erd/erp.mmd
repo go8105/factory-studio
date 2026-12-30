@@ -345,6 +345,7 @@ erDiagram
     integer credit_days "여신 기간(일) NULL"
     bigint sale_price_group_id FK "판매 단가 그룹 NULL"
     bigint purchase_price_group_id FK "구매 단가 그룹 NULL"
+    varchar crm_account_code "CRM 고객사 코드 NULL"
   }
   erp_partner_item_price {
     bigint id PK "내부 식별자"
@@ -627,6 +628,7 @@ erDiagram
     varchar status "상태"
     text remark "비고 NULL"
     timestamptz created_at "등록 시각"
+    varchar crm_quote_request_no "CRM 견적 요청 번호 NULL"
   }
   erp_quotation_line {
     bigint id PK "내부 식별자"

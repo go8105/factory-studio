@@ -1,3 +1,38 @@
+# 2026-12-30 CRM-1a — 고객·영업 DB (화면 없음)
+
+Claude Code. 브랜치 `crm-1a`. 마이그레이션 **`crm1`**(123문, down `plm1`), `tools/apply_crm1.py` 신설.
+표 331 → **344**, FK 835 → **869**. `SEED_VERSION` 그대로(시드는 1f 몫).
+
+## 단계표를 설계서에 넣었다
+DSN-25에도 단계표가 없어 §7-2에 넣었다 — 1a DB · 1b 교차 조회 · 1c 고객·담당자 ·
+1d 영업 기회 · 1e 활동·문의·캠페인 · 1f 연계·분석·시드. **1f가 CRM 밖 화면 둘**
+(ERP 거래처·견적, QMS 클레임 접수)을 건드린다.
+
+## 1a가 설계서보다 더 한 것
+§4-2는 "다른 스키마 변경 1건"(모듈 키)이라고 적었지만 목표 스키마에는
+**`erp.partner.crm_account_code`**(Q1)와 **`erp.quotation.crm_quote_request_no`**(Q2)가 있다.
+둘 다 부분 유니크를 달고 들어온다 — 고객사당 거래처 1건, 견적 요청당 견적 1건(개정은 같은 견적).
+1f로 미루면 `crm2`를 따로 만들어야 하므로 1a에서 같이 넣었다(PLM-1a가 `erp.item`에 한 그대로).
+
+## 복사 성능 한도를 또 넘겼고, 또 올리지 않았다
+crm 13표가 들어가자 게스트 복사 중앙값이 **2.17초**가 됐다(한도 2.0). 표가 느리게 만드는 것은
+행 수가 아니라 **표 수**다(메모 `seed-copy-cost-is-per-table`).
+
+원인은 `copy.py`의 `_reflected`였다. 스키마 반영 자체는 이미 캐시였지만, **호출마다 표 344개를
+새 `MetaData`로 베끼고** 있었다(`to_metadata`는 칸·제약·FK를 깊이 복사한다). 부르는 쪽은
+`metadata.tables`를 읽기만 하므로 **합친 결과까지 캐시**했다 → **1.92초**.
+
+**여유가 0.08초뿐이다.** 다음 솔루션(SCM 9표)이 또 넘길 것이고, 그때 남은 몫은 임시 ID 지도
+98개의 CREATE/DROP(약 0.37초)이다. 한도를 올리지 말고 거기를 고칠 것.
+
+## 확인
+- `npm run db:validate` 오류 **0** · `tools/audit_schema_isolation.py` R1~R6 오류 **0**(344표·869 FK) · 도구 테스트 **143건** 통과.
+- 새 DB `upgrade head` → **DDL 대조 0**(sha `be3609f0`).
+- 시드를 깔고 **`crm1`만 되돌리기** → crm 표 0 · 모듈 행 16→15 · `erp.partner` crm 칸 0 → `upgrade head` → DDL 대조 0.
+- `test_seed.py` **16건**·`test_common.py` 통과(모듈 행 수는 `len(MODULE_KEYS)`에서 와 손댈 곳이 없었다).
+- 로컬 개발 DB `factory_studio`를 `crm1`로 올리고 템플릿 재생성(공간 399 / 세대 411, 모듈 행 16).
+- 로컬 CI 전체는 **미실행**(1f 끝에 한 번).
+
 # 2026-12-30 운영 배포 — PLM 1a~1g (b405f78)
 
 운영 `a1d1317` → **`b405f78`**. `tools/deploy.sh --skip-ci-check`(GitHub Actions 기록이 없어 로컬 CI
