@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -111,3 +112,62 @@ class ContactUpdate(ApiModel):
     phone: str | None = Field(None, max_length=30)
     email: str | None = Field(None, max_length=120)
     is_primary: bool | None = Field(None, alias="isPrimary")
+
+
+Stage = Literal[
+    "DISCOVERY", "QUALIFY", "PROPOSAL", "QUOTE", "NEGOTIATION", "WON", "LOST"
+]
+LostReason = Literal["PRICE", "SPEC", "DELIVERY", "COMPETITOR", "CANCELLED", "OTHER"]
+AMOUNT = r"^\d{1,16}(\.\d{1,2})?$"
+QTY = r"^\d{1,15}(\.\d{1,3})?$"
+PRICE = r"^\d{1,14}(\.\d{1,4})?$"
+
+
+class OpportunityCreate(ApiModel):
+    """번호는 서버가 센다(`OPP-YYYYMMDD-NNN`). 단계는 늘 발굴에서 시작한다."""
+
+    account_id: int = Field(alias="accountId")
+    title: str = Field(min_length=1, max_length=200)
+    rep_id: int = Field(alias="repId")
+    amount: str = Field(pattern=AMOUNT)
+    expected_close_on: date = Field(alias="expectedCloseOn")
+    campaign_id: int | None = Field(None, alias="campaignId")
+
+
+class OpportunityUpdate(ApiModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    rep_id: int | None = Field(None, alias="repId")
+    # 확률은 단계 기본값에서 조정한다. 단계를 옮기면 다시 기본값으로 돌아간다.
+    probability: int | None = Field(None, ge=0, le=100)
+    amount: str | None = Field(None, pattern=AMOUNT)
+    expected_close_on: date | None = Field(None, alias="expectedCloseOn")
+    campaign_id: int | None = Field(None, alias="campaignId")
+    competitor: str | None = Field(None, max_length=100)
+
+
+class StageMove(ApiModel):
+    """수주는 ERP 수주 번호가, 실주는 사유가 있어야 한다."""
+
+    to: Stage
+    erp_order_no: str | None = Field(None, alias="erpOrderNo", max_length=40)
+    lost_reason: LostReason | None = Field(None, alias="lostReason")
+    competitor: str | None = Field(None, max_length=100)
+
+
+class OpportunityItemCreate(ApiModel):
+    """품목 코드는 ERP 코드의 스냅샷이다 — CRM은 품목 마스터를 갖지 않는다."""
+
+    item_code: str = Field(alias="itemCode", min_length=1, max_length=40)
+    item_name: str = Field(alias="itemName", min_length=1, max_length=200)
+    qty: str = Field(pattern=QTY)
+    target_price: str | None = Field(None, alias="targetPrice", pattern=PRICE)
+
+
+class OpportunityItemUpdate(ApiModel):
+    item_name: str | None = Field(None, alias="itemName", max_length=200)
+    qty: str | None = Field(None, pattern=QTY)
+    target_price: str | None = Field(None, alias="targetPrice", pattern=PRICE)
+
+
+class QuoteRequestCreate(ApiModel):
+    note: str | None = Field(None, max_length=500)

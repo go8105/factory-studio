@@ -16,7 +16,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
-from fs.crm import customer, masters
+from fs.crm import customer, masters, sales
 from fs.crm.schema import (
     AccountCreate,
     AccountUpdate,
@@ -26,8 +26,14 @@ from fs.crm.schema import (
     LeadCreate,
     LeadMove,
     LeadUpdate,
+    OpportunityCreate,
+    OpportunityItemCreate,
+    OpportunityItemUpdate,
+    OpportunityUpdate,
+    QuoteRequestCreate,
     RepCreate,
     RepUpdate,
+    StageMove,
 )
 
 router = APIRouter()
@@ -230,3 +236,118 @@ def remove_contact(
 ) -> dict:
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": customer.delete_contact(context, contact_id, key)}
+
+
+# ---- 영업 기회 (CR-04) ----
+@router.get("/opportunities")
+def list_opportunities(context: Auth) -> dict:
+    return {"data": sales.opportunities(context)}
+
+
+@router.get("/opportunities/{opp_no}")
+def get_opportunity(opp_no: str, context: Auth) -> dict:
+    """품목·단계 이력·견적 요청까지 한 번에."""
+    return {"data": sales.opportunity(context, opp_no)}
+
+
+@router.post("/opportunities", status_code=201)
+def post_opportunity(
+    payload: OpportunityCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.create_opportunity(context, payload.model_dump(), key)}
+
+
+@router.patch("/opportunities/{opp_no}")
+def patch_opportunity(
+    opp_no: str,
+    payload: OpportunityUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": sales.update_opportunity(context, opp_no, values, key)}
+
+
+@router.post("/opportunities/{opp_no}/move")
+def post_stage_move(
+    opp_no: str,
+    payload: StageMove,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.move_stage(context, opp_no, payload.model_dump(), key)}
+
+
+@router.post("/opportunities/{opp_no}/items", status_code=201)
+def post_opportunity_item(
+    opp_no: str,
+    payload: OpportunityItemCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.add_item(context, opp_no, payload.model_dump(), key)}
+
+
+@router.patch("/opportunity-items/{item_id}")
+def patch_opportunity_item(
+    item_id: int,
+    payload: OpportunityItemUpdate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    values = payload.model_dump(exclude_unset=True)
+    return {"data": sales.update_item(context, item_id, values, key)}
+
+
+@router.delete("/opportunity-items/{item_id}")
+def remove_opportunity_item(
+    item_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.delete_item(context, item_id, key)}
+
+
+@router.post("/opportunities/{opp_no}/quote-requests", status_code=201)
+def post_quote_request(
+    opp_no: str,
+    payload: QuoteRequestCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    """견적 단계에서만. 품목 스냅샷을 떠서 ERP가 가져가게 둔다(Q2)."""
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.create_request(context, opp_no, payload.model_dump(), key)}
+
+
+@router.post("/quote-requests/{request_id}/cancel")
+def post_quote_request_cancel(
+    request_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sales.cancel_request(context, request_id, key)}
+
+
+# ---- 파이프라인 (CR-05) ----
+@router.get("/pipeline")
+def get_pipeline(context: Auth, month: str | None = None) -> dict:
+    """단계 칸반. 열린 기회만 세우고 30일 넘게 머문 것을 정체로 표시한다."""
+    return {"data": sales.pipeline(context, month)}

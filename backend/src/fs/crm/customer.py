@@ -189,7 +189,8 @@ def move_lead(context: AuthContext, lead_id: int, values: dict[str, Any], key: s
         connection.execute(
             text(
                 "UPDATE crm.lead SET status=:to, disqualify_reason=:reason, "
-                "closed_at=" + ("clock_timestamp()" if to == "DISQUALIFIED" else "NULL")
+                "closed_at="
+                + ("clock_timestamp()" if to == "DISQUALIFIED" else "NULL")
                 + f" WHERE {_S} AND id=:id"
             ),
             {**_scope(scoped), "id": lead_id, "to": to, "reason": reason},
