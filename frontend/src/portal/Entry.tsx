@@ -5,6 +5,7 @@ import { useSession } from "../app/session";
 import { api, ApiError, MutationKeys, type Session } from "../shared/api";
 import { ErrorNotice, Field, Loading } from "../shared/components";
 import { fieldErrors } from "../shared/hooks";
+import { menuSolutions, solutionLabel } from "../shared/menuCatalog";
 import "./Entry.css";
 export function Entry() {
   const { session, setSession } = useSession();
@@ -355,16 +356,12 @@ export function Entry() {
           </article>
         </aside>
       </div>
+      {/* 손으로 적던 아홉 줄을 메뉴 카탈로그에서 만든다 — 솔루션이 늘어도 여기는 그대로다.
+          이름은 사이드바·런처와 같은 한 곳(solutionLabel)에서 온다. */}
       <footer className="entry-footer">
-        <span>MES / 생산관리</span>
-        <span>ERP / 경영관리</span>
-        <span>FEMS / 에너지관리</span>
-        <span>QMS / 품질관리</span>
-        <span>WMS / 창고관리</span>
-        <span>BEMS / 건물관리</span>
-        <span>SPC / 공정관리</span>
-        <span>GW / 그룹웨어</span>
-        <span>HR / 인사·급여</span>
+        {menuSolutions.map((solution) => (
+          <span key={solution.key}>{solutionLabel(solution.key)}</span>
+        ))}
       </footer>
     </main>
   );

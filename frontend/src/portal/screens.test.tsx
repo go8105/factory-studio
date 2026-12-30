@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../app/App";
+import { menuSolutions, solutionLabel } from "../shared/menuCatalog";
 const session = {
   actorKind: "GUEST",
   workspaceId: 10,
@@ -61,6 +62,21 @@ it("P-01은 게스트를 주 동선으로 제공한다", async () => {
   expect(
     await screen.findByRole("button", { name: /가입 없이 둘러보기/ }),
   ).toBeVisible();
+});
+it("P-01 솔루션 목록은 메뉴 카탈로그 전부다", async () => {
+  // 손으로 적던 시절 CMMS·POP·TMS·PLM 넷이 빠진 채로 운영에 나가 있었다.
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        error: { code: "SESSION_EXPIRED", message: "세션 없음" },
+      }),
+      { status: 401 },
+    ),
+  );
+  show("/");
+  await screen.findByRole("button", { name: /가입 없이 둘러보기/ });
+  for (const solution of menuSolutions)
+    expect(screen.getByText(solutionLabel(solution.key))).toBeVisible();
 });
 it("P-02는 실제 세션 공간을 표시한다", async () => {
   mockApi();
