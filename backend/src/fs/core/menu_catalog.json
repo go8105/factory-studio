@@ -1383,6 +1383,24 @@
           "group": "영업"
         },
         {
+          "path": "activities",
+          "id": "CR-06",
+          "label": "활동·할 일",
+          "group": "영업"
+        },
+        {
+          "path": "inquiries",
+          "id": "CR-07",
+          "label": "고객 문의",
+          "group": "고객"
+        },
+        {
+          "path": "campaigns",
+          "id": "CR-08",
+          "label": "캠페인",
+          "group": "기준정보"
+        },
+        {
           "path": "sales-reps",
           "id": "CR-10",
           "label": "영업 담당자",

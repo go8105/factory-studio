@@ -116,7 +116,7 @@ def create_activity(context: AuthContext, values: dict[str, Any], key: str):
             values.get(column) for column in ("account_id", "opportunity_id", "lead_id")
         ):
             raise _invalid(
-                "account_id", "고객사·기회·잠재 고객 가운데 하나 이상에 걸으세요."
+                "account_id", "고객사·기회·잠재 고객 가운데 하나 이상에 연결하세요."
             )
         new_id = connection.execute(
             text(

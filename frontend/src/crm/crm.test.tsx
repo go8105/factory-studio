@@ -288,3 +288,99 @@ it("CR-05 칸반은 열린 다섯 단계만 세우고 정체를 표시한다", a
   expect(screen.getByText("12,000,000원")).toBeVisible();
   expect(screen.getByText("4,800,000원")).toBeVisible();
 });
+
+// ── CRM-1e — CR-06 활동·할 일 · CR-07 고객 문의 · CR-08 캠페인 ───────────────
+
+it("CR-07 품질이 아닌 문의에는 QMS 단추가 없다", async () => {
+  const inquiry = {
+    id: 1,
+    inquiryNo: "INQ-20261230-001",
+    kind: "DELIVERY",
+    subject: "납기 문의",
+    content: "언제 나가나요?",
+    itemCode: null,
+    lotNo: null,
+    receivedAt: "2026-12-30T01:00:00Z",
+    status: "OPEN",
+    answer: null,
+    answeredAt: null,
+    closedAt: null,
+    accountId: 1,
+    accountCode: "A-001",
+    accountName: "합성전자",
+    erpPartnerCode: null,
+    contactId: null,
+    contactName: null,
+  };
+  mount("/crm/inquiries", {
+    [`GET ${C}/inquiries`]: ok([inquiry]),
+    [`GET ${C}/accounts`]: ok([]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "진행" }));
+  expect(await screen.findByRole("button", { name: "답변" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "QMS 클레임으로" })).toBeNull();
+});
+
+it("CR-07 접수된 품질 문의만 QMS로 넘긴다", async () => {
+  const quality = {
+    id: 2,
+    inquiryNo: "INQ-20261230-002",
+    kind: "QUALITY",
+    subject: "치수 불량",
+    content: "핀 간격이 규격을 벗어납니다.",
+    itemCode: "FG-C100",
+    lotNo: "LT-0001",
+    receivedAt: "2026-12-30T01:00:00Z",
+    status: "OPEN",
+    answer: null,
+    answeredAt: null,
+    closedAt: null,
+    accountId: 1,
+    accountCode: "A-001",
+    accountName: "합성전자",
+    erpPartnerCode: null,
+    contactId: null,
+    contactName: null,
+  };
+  const fetcher = mount("/crm/inquiries", {
+    [`GET ${C}/inquiries`]: ok([quality]),
+    [`GET ${C}/accounts`]: ok([]),
+    [`POST ${C}/inquiries/2/transfer`]: ok({
+      ...quality,
+      status: "TRANSFERRED",
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "진행" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "QMS 클레임으로" }),
+  );
+  await waitFor(() =>
+    expect(sent(fetcher, "POST", "/transfer")).toHaveLength(1),
+  );
+});
+
+it("CR-08 리드가 없으면 전환율은 0%가 아니라 '없음'이다", async () => {
+  mount("/crm/campaigns", {
+    [`GET ${C}/campaigns`]: ok([
+      {
+        id: 1,
+        code: "CP-2027",
+        name: "2027 전시회",
+        kind: "EXHIBITION",
+        startOn: "2027-01-10",
+        endOn: null,
+        budget: "5000000",
+      },
+    ]),
+    [`GET ${C}/campaigns/1/performance`]: ok({
+      campaignId: 1,
+      leadCount: 0,
+      convertedCount: 0,
+      conversionRate: null,
+      opportunityCount: 0,
+      wonAmount: "0",
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "성과" }));
+  expect(await screen.findByText("없음 (아직 리드가 없습니다)")).toBeVisible();
+});

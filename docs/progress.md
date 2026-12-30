@@ -6197,3 +6197,13 @@ schema0.24.0/headgw_projects: 실제191표2074열464FK, 목표379표918FK. migra
 - 검사: 문서4개 상대 링크17개·테이블8·화면7·AC20·시드합69·현황173/200줄 정적 검사 통과(exit0), git diff --check 통과(exit0). 최초 임시 검사 정규식이 interface 함수까지 테이블로 세어 실패했으며 식별자 패턴 보정 후 통과. 제품 검증 결과가 아님.
 - 미실행: pytest·vitest·브라우저·DB migration·시드 생성·격리 감사. 문서만 작성했고 제품 코드/schema.json/Excel/ERD/migration 변경 및 DB 접속 없음.
 - 다음: **사용자 모듈·화면 전체 설계 확인 후 FS-030a DB**. a 착수 전 최신 main/head/공통 파일·SPC/CMMS 시드 합계 재확인. 적용 migration 수정 금지, Codex 전용 DB/포트만 사용. a/b/c 각각 보고 후 대기. push·배포·main 병합 없음. 최종 문서 커밋은 git log -1.
+
+## 2026-12-30 CRM-1e 활동·문의·캠페인 — 완료
+
+- 브랜치 `crm-1e`(`crm-1d` 48972fb0 위). 백엔드 `fs/crm/engage.py` 신설, `masters.py`에 `CAMPAIGN` Master, `schema.py`·`router.py`에 CR-06/07/08 경로.
+- 화면 셋: `crm/Activities.tsx`(CR-06) · `crm/Inquiries.tsx`(CR-07) · `crm/Campaigns.tsx`(CR-08). 메뉴 235 → **238**, 도움말 `cr-06.md`·`cr-07.md`·`cr-08.md`.
+- 규칙: 활동은 고객사·기회·리드 중 하나 이상에 걸려야 한다(DB CHECK) / 할 일 취소는 되돌리지 않는다 / 문의는 **품질·접수 상태에서만** QMS로 넘어간다 / 캠페인 성과는 조회 계산이고 리드가 없으면 전환율은 `null`.
+- 고친 것: CR-08이 `MasterScreen`의 `id` 칸 위에 또 `id` 칸을 더해 중복 key 경고 → 이름 칸 안으로. 한 `useSend`를 두 폼이 나눠 써 활동 오류가 할 일 칸에 떴다 → 폼마다 따로. 활동 일시를 UTC 그대로 잘라 10:00이 01:00으로 보였다 → `time()`(WMS와 같은 꼴).
+- 검증: `test_crm_engage.py` 6건 — CRM 백엔드 누계 **29건** 통과(fs_crm1a_test). 프런트 **1,006건**(119파일) 통과, ruff·typecheck·lint·format 통과. 브라우저(개발)에서 활동 기록·걸린 곳 없으면 거절·할 일 끝냄↔되돌리기, 품질 문의 QMS 전환 뒤 단추 사라짐, 캠페인 성과 "없음 (아직 리드가 없습니다)" 확인. 새 탭 콘솔 오류 **0**.
+- 미실행: 전체 로컬 CI(`ci:local`)와 마이그레이션 왕복 — **1f 끝에 한 번** 돌린다. CRM 시드는 아직 없다(1f). push·운영 배포 없음.
+- 다음: **CRM-1f 연계·분석·시드** — 견적 요청 → ERP 가져오기(거래처·견적 초안) · QMS 클레임 전환 수신 · CR-09 실적·예측 · CR-01 대시보드 · 고객 360(ERP·QMS·TMS)·등급 · 시드·런처 타일·`SEED_VERSION`.

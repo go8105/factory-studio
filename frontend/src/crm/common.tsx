@@ -242,3 +242,135 @@ export type Pipeline = {
 /** 금액은 천 단위로 끊어 보여 준다. */
 export const won = (amount: string | null) =>
   amount === null ? "—" : Number(amount).toLocaleString("ko-KR") + "원";
+
+// ── 활동·할 일·문의·캠페인 (CR-06·CR-07·CR-08) ──────────────────────────────
+
+export type ActivityKind = "VISIT" | "CALL" | "MAIL" | "MEETING";
+export const ACTIVITY_LABEL: Record<ActivityKind, string> = {
+  VISIT: "방문",
+  CALL: "전화",
+  MAIL: "메일",
+  MEETING: "회의",
+};
+export type Activity = {
+  id: number;
+  kind: ActivityKind;
+  subject: string;
+  note: string | null;
+  result: string | null;
+  occurredAt: string;
+  repId: number;
+  repName: string;
+  accountId: number | null;
+  accountCode: string | null;
+  accountName: string | null;
+  opportunityId: number | null;
+  oppNo: string | null;
+  oppTitle: string | null;
+  leadId: number | null;
+  leadNo: string | null;
+  leadCompany: string | null;
+};
+
+export type TaskStatus = "OPEN" | "DONE" | "CANCELLED";
+export const TASK_LABEL: Record<TaskStatus, string> = {
+  OPEN: "남음",
+  DONE: "끝남",
+  CANCELLED: "취소",
+};
+export const TASK_TONE: Record<TaskStatus, "normal" | "warning" | "issue"> = {
+  OPEN: "warning",
+  DONE: "normal",
+  CANCELLED: "issue",
+};
+export type Task = {
+  id: number;
+  title: string;
+  dueOn: string;
+  status: TaskStatus;
+  doneAt: string | null;
+  repId: number;
+  repName: string;
+  accountId: number | null;
+  accountCode: string | null;
+  accountName: string | null;
+  opportunityId: number | null;
+  oppNo: string | null;
+  oppTitle: string | null;
+};
+
+export type InquiryKind = "DELIVERY" | "QUOTE" | "TECH" | "QUALITY" | "OTHER";
+export const INQUIRY_KIND_LABEL: Record<InquiryKind, string> = {
+  DELIVERY: "납기",
+  QUOTE: "견적",
+  TECH: "기술",
+  QUALITY: "품질",
+  OTHER: "기타",
+};
+export type InquiryStatus = "OPEN" | "ANSWERED" | "CLOSED" | "TRANSFERRED";
+export const INQUIRY_LABEL: Record<InquiryStatus, string> = {
+  OPEN: "접수",
+  ANSWERED: "답변",
+  CLOSED: "종결",
+  TRANSFERRED: "QMS로 넘김",
+};
+export const INQUIRY_TONE: Record<
+  InquiryStatus,
+  "normal" | "warning" | "issue"
+> = {
+  OPEN: "warning",
+  ANSWERED: "warning",
+  CLOSED: "normal",
+  TRANSFERRED: "issue",
+};
+export type Inquiry = {
+  id: number;
+  inquiryNo: string;
+  kind: InquiryKind;
+  subject: string;
+  content: string;
+  itemCode: string | null;
+  lotNo: string | null;
+  receivedAt: string;
+  status: InquiryStatus;
+  answer: string | null;
+  answeredAt: string | null;
+  closedAt: string | null;
+  accountId: number;
+  accountCode: string;
+  accountName: string;
+  erpPartnerCode: string | null;
+  contactId: number | null;
+  contactName: string | null;
+};
+
+export type CampaignKind =
+  "EXHIBITION" | "SEMINAR" | "WEB" | "REFERRAL" | "COLD" | "OTHER";
+export type Campaign = {
+  id: number;
+  code: string;
+  name: string;
+  kind: CampaignKind;
+  startOn: string;
+  endOn: string | null;
+  budget: string | null;
+};
+export type Performance = {
+  campaignId: number;
+  leadCount: number;
+  convertedCount: number;
+  /** 리드가 없으면 0%가 아니라 null이다. */
+  conversionRate: number | null;
+  opportunityCount: number;
+  wonAmount: string;
+};
+
+/** 서버는 UTC로 내준다 — 보는 사람 시간대로 바꿔 적는다(WMS `time`과 같은 꼴). */
+export const time = (v: string) =>
+  new Date(v).toLocaleString("ko-KR", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
