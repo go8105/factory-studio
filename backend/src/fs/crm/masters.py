@@ -46,6 +46,9 @@ ACCOUNT = master.Master(
         "address",
         "tags",
         "rep_id",
+        # 읽기만 한다. ERP가 "CRM에서 가져오기"로 거래처를 만들 때 붙이는 칸이라
+        # 화면 본문(schema.AccountCreate/Update)에는 없다 — 보여 주기만 한다.
+        "erp_partner_code",
         "is_active",
     ),
     sort={"code": "code", "name": "name", "industry": "industry"},

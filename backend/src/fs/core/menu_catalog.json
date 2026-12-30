@@ -1354,6 +1354,31 @@
       ]
     },
     {
+      "key": "crm",
+      "name": "CRM",
+      "title": "고객·영업",
+      "screens": [
+        {
+          "path": "leads",
+          "id": "CR-02",
+          "label": "잠재 고객",
+          "group": "고객"
+        },
+        {
+          "path": "accounts",
+          "id": "CR-03",
+          "label": "고객사",
+          "group": "고객"
+        },
+        {
+          "path": "sales-reps",
+          "id": "CR-10",
+          "label": "영업 담당자",
+          "group": "기준정보"
+        }
+      ]
+    },
+    {
       "key": "hr",
       "name": "HR",
       "title": "인사관리",

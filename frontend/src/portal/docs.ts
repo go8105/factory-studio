@@ -14,6 +14,7 @@ import { spcScreens } from "../spc/SpcLayout";
 import { cmmsScreens } from "../cmms/CmmsLayout";
 import { popScreens } from "../pop/PopLayout";
 import { tmsScreens } from "../tms/TmsLayout";
+import { crmScreens } from "../crm/CrmLayout";
 import { plmScreens } from "../plm/PlmLayout";
 import { contentTitle } from "../shared/content";
 export { slug } from "../shared/content";
@@ -38,6 +39,7 @@ const solutions: [string, string, Screen[]][] = [
   ["pop", "POP 현장 단말", popScreens],
   ["tms", "TMS 운송관리", tmsScreens],
   ["plm", "PLM 제품 생애주기", plmScreens],
+  ["crm", "CRM 고객·영업", crmScreens],
   ["gw", "GW 그룹웨어", gwScreens],
   ["flow", "Factory Flow 프로젝트 협업", flowScreens],
 ];
