@@ -1,3 +1,62 @@
+# 2026-12-31 SCM-1b — 교차 조회 계약 (DB·화면 없음)
+
+Claude Code. 브랜치 `scm-1b`. **마이그레이션 0건.** 제공 함수 셋을 남의 집에 짓고
+`fs/scm/interface.py`를 신설했다. 계약 테스트 14건.
+
+## 남의 집에 지은 것
+- **ERP `shipments_monthly(from, to)`** — 품목·월 출하 실적(확정 출하 − 확정 반품). SCM 수요 이력의 원천.
+- **MES `capacity(month)`** — 품목별 개략 생산 능력. **MES `production_plan(month)`** — 그 달 확정 생산계획.
+
+나머지는 이미 있었다(ERP `purchase_orders`·`partners`, WMS `stock_on_hand`·`receipts`,
+QMS `supplier_grades`, CRM `pipeline_summary`, core `holidays`).
+
+## 수요 이력은 음수가 될 수 있다
+`shipments_monthly`는 확정 출하에서 확정 반품을 뺀다. 그런데 **그 달에 판 적 없는 품목이
+돌아오면 음수**다 — 실제로 시드가 그렇다(반품 한 건이 출하가 없는 달에 있다).
+
+숨기지 않았다. 그 달에 일어난 일이 그렇다. 다만 `scm.demand_history`는 `qty >= 0`이라
+**SC-03이 0으로 깎고 그렇게 말해야 한다**(1d에서 할 일). 여기서 깎아 버리면 가져가는 쪽이
+"반품이 더 많았다"는 사실을 영영 모른다.
+
+취소한 반품은 빼지 않는다(`status='confirmed'`만). 처음에 `confirmed_at IS NOT NULL AND
+cancelled_at IS NULL`로 썼다가 CHECK를 읽고 한 줄로 줄였다 — 취소하면 `confirmed_at`이 비워진다.
+
+## 시드에 표준 사이클이 하나도 없다
+`capacity`를 처음엔 "표준 사이클이 잡힌 공정만" 보게 썼더니 **빈 목록**이 나왔다.
+`mes.route_step.standard_cycle_sec`가 시드 10줄 전부 NULL이다.
+
+목록에서 빼지 않고 **`capacityQty`를 None으로** 돌려주도록 고쳤다 — 경로가 있는 품목은
+나오고, 능력만 '모름'이다. 0으로 두면 SC-06이 "못 만든다"고 거짓말한다. 사이클이 빠진 공정
+수는 `unknownCycleSteps`로 세어 준다: **0이 아니면 능력은 낙관값**이다(아는 공정 가운데
+가장 느린 것으로 셌으므로 빠진 공정이 더 느릴 수 있다).
+
+능력 = 근무일 × 근무조 시간 × 3600 × 병목 설비 수 ÷ 병목 표준 사이클. 근무일은 월~금에서
+core 달력 휴일을 뺀다(**토요일은 쉬는 것으로 본다** — 개략 계산이다). 근무조는 `mes.shift`
+합이고 야간조처럼 끝이 더 이르면 자정을 넘은 것으로 센다. 시드에 근무조도 없어서 지금은
+근무조 시간이 0이다.
+
+## SCM은 확정한 것만 내준다
+`demand_forecast`·`sop_plan`은 `status='confirmed'`, `inventory_policies`는 `'proposed'`만.
+작성 중인 버전을 ERP·MES·WMS가 베끼면 가져간 숫자가 조용히 바뀐다. 반영 여부는 받는 쪽이
+알고 SCM은 모른다.
+
+`monthly_summary`는 SCM이 가진 것만 센다 — ERP·WMS를 읽지 않는다. **맞대 볼 실적이 없으면
+정확도는 0%가 아니라 '없음'**이고, 확정 S&OP가 없으면 재고 일수가, 점수 낸 공급처가 없으면
+납기 준수율이 없다.
+
+## 테스트의 달은 데이터에서 찾는다
+처음에 `2026-11`·`2026-12`를 박아 넣었다가 7건이 빈 목록으로 깨졌다. 테스트 템플릿은
+**2026-09-24** 기준이라 시드 달이 다르다. 달을 박지 말고 데이터에서 찾아 쓴다.
+
+## ruff는 `--config backend/pyproject.toml`로 돌린다
+저장소 뿌리에서 그냥 `ruff check --fix`를 돌렸더니 import를 CI와 **반대로** 정렬해 놓았다.
+CI는 `--config backend/pyproject.toml`을 준다(`tools/ci_local.sh` 2단계).
+
+## 확인
+- `test_scm_interfaces.py` **14건** 통과. 교차 조회 계약 테스트 전체(`-k interface`) **90건** 통과.
+- ruff check·format(CI 범위, 553파일) 통과. **DB 변경 0 · 화면 0.**
+- 백엔드 전체 pytest·프런트·로컬 CI는 미실행(1f 끝에 한 번).
+
 # 2026-12-31 SCM-1a — 공급망 DB (화면 없음)
 
 Claude Code. 마이그레이션 **`scm1`**(74문, down `crm1`), `tools/apply_scm1.py` 신설.

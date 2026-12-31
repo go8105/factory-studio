@@ -218,6 +218,9 @@ PROVIDERS = {
     "plm": ("erp", "mes", "wms", "qms"),
     # CRM은 수주·매출·채권(ERP)·고객 클레임(QMS)·배송(TMS)을 읽는다(DSN-25 §6).
     "crm": ("erp", "qms", "tms"),
+    # SCM은 출하·발주(ERP)·능력·생산계획(MES)·재고·입고(WMS)·공급처 등급(QMS)·
+    # 파이프라인(CRM)을 읽는다(DSN-26 §6).
+    "scm": ("erp", "mes", "wms", "qms", "crm"),
 }
 
 

@@ -19,6 +19,7 @@
 | `purchase_orders(open_only)` | 확정 발주 명세(입고 예정). **입고 진행은 주지 않는다** — WMS가 안다 | WMS |
 | `journal_summary(month)` | 확정 전표의 계정별 차·대 합계(초안 제외) | EIP |
 | `sales_summary(from,to)` | 기간 매출과 지금 남은 채권 미수(따로) | EIP·CRM |
+| `shipments_monthly(from,to)` | 품목·월 출하 실적(확정 출하 − 확정 반품). **반품이 더 많으면 음수다** | SCM |
 
 모든 함수의 앞 두 인자는 `(connection, scoped)`이고, 이 솔루션이 꺼져 있으면 `None`을 돌려준다.
 

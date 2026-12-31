@@ -1114,3 +1114,164 @@ def plm_imports(
             }
         )
     return found
+
+
+def _s(scoped: AuthContext) -> dict[str, int]:
+    return {"w": scoped.workspace_id, "g": scoped.generation_id}
+
+
+# SCM-1b: 개략 생산 능력의 원천(DSN-26 F22). 품목마다 **가장 느린 공정이 능력을 정한다** —
+# 병목 하나만 보면 되고, 공정별 대기·불량은 개략 계산에서 보지 않는다.
+# 표준 사이클이 없는 공정은 세어서 알린다(`unknownCycleSteps`) — 모르는 것을 0으로 만들지 않는다.
+_CAPACITY = """
+SELECT i.item_code, i.name item_name, i.base_unit unit, p.process_code,
+       s.cycle_sec, s.unknown_steps,
+       (SELECT count(*) FROM mes.process_equipment pe
+         JOIN mes.equipment eq ON eq.workspace_id=pe.workspace_id
+          AND eq.generation_id=pe.generation_id AND eq.id=pe.equipment_id AND eq.is_active
+        WHERE pe.workspace_id=v.workspace_id AND pe.generation_id=v.generation_id
+          AND pe.process_id=s.process_id) equipment_count
+FROM mes.route_version v
+JOIN mes.item i ON i.workspace_id=v.workspace_id AND i.generation_id=v.generation_id
+ AND i.id=v.item_id
+CROSS JOIN LATERAL (
+  SELECT max(x.standard_cycle_sec) FILTER (WHERE x.standard_cycle_sec > 0) cycle_sec,
+         count(*) FILTER (WHERE x.standard_cycle_sec IS NULL
+                             OR x.standard_cycle_sec <= 0) unknown_steps,
+         (array_agg(x.process_id ORDER BY x.standard_cycle_sec DESC NULLS LAST,
+                    x.sequence_no))[1] process_id
+  FROM mes.route_step x
+  WHERE x.workspace_id=v.workspace_id AND x.generation_id=v.generation_id
+    AND x.route_version_id=v.id
+) s
+JOIN mes.process p ON p.workspace_id=v.workspace_id AND p.generation_id=v.generation_id
+ AND p.id=s.process_id
+WHERE v.workspace_id=:w AND v.generation_id=:g AND v.status='published' AND i.is_active
+ORDER BY i.item_code
+"""
+
+_SHIFT_HOURS = """
+SELECT start_time, end_time FROM mes.shift
+WHERE workspace_id=:w AND generation_id=:g AND is_active
+"""
+
+_HOLIDAYS = """
+SELECT holiday_on FROM core.holiday
+WHERE workspace_id=:w AND generation_id=:g AND holiday_on >= :start AND holiday_on < :end
+"""
+
+
+def _work_days(connection: Connection, scoped: AuthContext, month: str) -> int:
+    """그 달의 근무일 = 월~금 − core 달력 휴일. 토요일은 쉬는 것으로 본다(개략 계산)."""
+    year, mon = int(month[:4]), int(month[5:7])
+    start = date(year, mon, 1)
+    end = date(year + (mon == 12), mon % 12 + 1, 1)
+    off = {
+        r[0]
+        for r in connection.execute(
+            text(_HOLIDAYS), {**_s(scoped), "start": start, "end": end}
+        )
+    }
+    days, cursor = 0, start
+    while cursor < end:
+        if cursor.weekday() < 5 and cursor not in off:
+            days += 1
+        cursor += timedelta(days=1)
+    return days
+
+
+def _shift_hours(connection: Connection, scoped: AuthContext) -> float:
+    """사용 중인 근무조 시간의 합. 야간조처럼 끝나는 시각이 더 이르면 자정을 넘은 것이다."""
+    total = 0.0
+    for r in connection.execute(text(_SHIFT_HOURS), _s(scoped)).mappings():
+        begin = r["start_time"].hour * 60 + r["start_time"].minute
+        finish = r["end_time"].hour * 60 + r["end_time"].minute
+        total += ((finish - begin) % (24 * 60) or 24 * 60) / 60
+    return total
+
+
+def capacity(
+    connection: Connection, scoped: AuthContext, month: str
+) -> list[dict[str, Any]] | None:
+    """그 달 품목별 개략 생산 능력 `[{itemCode, capacityQty, workDays, shiftHours, …}]`.
+
+    MES가 꺼져 있으면 None. SCM S&OP가 읽는다(DSN-26 F22).
+    능력 = 근무일 × 근무조 시간 × 3600 × 병목 공정 설비 수 ÷ 병목 표준 사이클(초), 내림.
+
+    **게시된 표준경로가 있는 품목만** 나온다 — 경로가 없으면 능력을 말할 자리가 없다.
+    `capacityQty`는 **0이 아니라 None**이 될 수 있다(만들 수 없는 것과 모르는 것은 다르다):
+    표준 사이클이 한 공정에도 안 잡혔거나, 병목에 설비가 없거나, 근무조가 하나도 없을 때다.
+    `unknownCycleSteps`는 사이클이 빠진 공정 수다 — **0이 아니면 능력은 낙관값이다**(아는 공정
+    가운데 가장 느린 것으로 셌으므로, 빠진 공정이 더 느릴 수 있다). 화면이 그렇게 말해야 한다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    days = _work_days(connection, scoped, month)
+    hours = _shift_hours(connection, scoped)
+    rows = connection.execute(text(_CAPACITY), _s(scoped)).mappings()
+    out = []
+    for r in rows:
+        equipment = r["equipment_count"]
+        cycle = r["cycle_sec"]
+        known = equipment and hours and cycle
+        out.append(
+            {
+                "itemCode": r["item_code"],
+                "itemName": r["item_name"],
+                "unit": r["unit"],
+                "month": month,
+                "processCode": r["process_code"],
+                "cycleSec": None if cycle is None else str(cycle),
+                "unknownCycleSteps": r["unknown_steps"],
+                "equipmentCount": equipment,
+                "workDays": days,
+                "shiftHours": str(round(hours, 2)),
+                "capacityQty": None
+                if not known
+                else str(int(days * hours * 3600 * equipment // float(cycle))),
+            }
+        )
+    return out
+
+
+# 확정 생산계획만. 작성 중인 계획을 S&OP가 실적처럼 읽으면 숫자가 조용히 바뀐다.
+_PRODUCTION_PLAN = """
+SELECT i.item_code, i.name item_name, l.unit, sum(l.plan_qty) qty,
+       string_agg(DISTINCT p.plan_code, ',' ORDER BY p.plan_code) plan_codes
+FROM mes.production_plan p
+JOIN mes.production_plan_line l ON l.workspace_id=p.workspace_id
+ AND l.generation_id=p.generation_id AND l.production_plan_id=p.id
+JOIN mes.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+ AND i.id=l.item_id
+WHERE p.workspace_id=:w AND p.generation_id=:g AND p.target_month=:month
+  AND p.status='confirmed'
+GROUP BY i.item_code, i.name, l.unit
+ORDER BY i.item_code
+"""
+
+
+def production_plan(
+    connection: Connection, scoped: AuthContext, month: str
+) -> list[dict[str, Any]] | None:
+    """그 달 확정 생산계획 `[{itemCode, itemName, unit, planQty, planCodes}]`.
+
+    MES가 꺼져 있으면 None. SCM S&OP가 자기 계획 생산과 견준다(DSN-26 F21).
+    **확정(`confirmed`) 계획만** 세고, 같은 달에 계획이 여럿이면 품목별로 합친다.
+    주 단위(`target_week`)는 월로 접는다 — S&OP 버킷이 월이다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(_PRODUCTION_PLAN), {**_s(scoped), "month": month}
+    ).mappings()
+    return [
+        {
+            "itemCode": r["item_code"],
+            "itemName": r["item_name"],
+            "unit": r["unit"],
+            "month": month,
+            "planQty": str(r["qty"]),
+            "planCodes": r["plan_codes"].split(","),
+        }
+        for r in rows
+    ]

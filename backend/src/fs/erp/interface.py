@@ -746,3 +746,68 @@ def partner_summary(
         if r["open_amount"]:
             put(r["partner_code"], receivableOpen=str(r["open_amount"]))
     return summary
+
+
+# SCM-1b: 수요 이력의 원천(DSN-26 F11). 확정 출하에서 **확정 반품을 뺀다** — 돌아온 물건은
+# 팔린 적이 없다. 출하는 시각(timestamptz)이고 반품은 날짜라 월은 한국 시간으로 맞춘다.
+_SHIPMENTS_MONTHLY = """
+WITH shipped AS (
+  SELECT i.item_code, to_char(sh.shipped_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') ym,
+         sum(l.shipped_qty) qty
+  FROM erp.shipment sh
+  JOIN erp.shipment_line l ON l.workspace_id=sh.workspace_id
+   AND l.generation_id=sh.generation_id AND l.shipment_id=sh.id
+  JOIN erp.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+   AND i.id=l.item_id
+  WHERE sh.workspace_id=:w AND sh.generation_id=:g AND sh.status='confirmed'
+    AND (sh.shipped_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN :date_from AND :date_to
+  GROUP BY 1, 2
+), returned AS (
+  SELECT i.item_code, to_char(r.returned_on, 'YYYY-MM') ym, sum(l.quantity) qty
+  FROM erp.sales_return r
+  JOIN erp.sales_return_line l ON l.workspace_id=r.workspace_id
+   AND l.generation_id=r.generation_id AND l.sales_return_id=r.id
+  JOIN erp.item i ON i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id
+   AND i.id=l.item_id
+  WHERE r.workspace_id=:w AND r.generation_id=:g
+    AND r.status='confirmed'
+    AND r.returned_on BETWEEN :date_from AND :date_to
+  GROUP BY 1, 2
+)
+SELECT COALESCE(s.item_code, t.item_code) item_code,
+       COALESCE(s.ym, t.ym) ym,
+       COALESCE(s.qty, 0) ship_qty,
+       COALESCE(t.qty, 0) return_qty
+FROM shipped s
+FULL JOIN returned t ON t.item_code=s.item_code AND t.ym=s.ym
+ORDER BY 2, 1
+"""
+
+
+def shipments_monthly(
+    connection: Connection, scoped: AuthContext, date_from: date, date_to: date
+) -> list[dict[str, Any]] | None:
+    """기간(양끝 포함)의 품목·월 출하 실적 `[{itemCode, month, qty, shipQty, returnQty}]`.
+
+    ERP가 꺼져 있으면 None. SCM 수요 이력이 읽는다(DSN-26 F11) — 월은 'YYYY-MM' 한국 시간이고
+    `qty`는 **확정 출하 − 확정 반품**이다(취소한 반품은 빼지 않는다).
+
+    **반품이 출하보다 많으면 `qty`가 음수다.** 숨기지 않는다 — 그 달에 실제로 일어난 일이다.
+    `scm.demand_history`는 `qty >= 0`이라 가져가는 쪽(SC-03)이 0으로 깎고 그렇게 말해야 한다.
+    """
+    if not enabled(connection, scoped):
+        return None
+    rows = connection.execute(
+        text(_SHIPMENTS_MONTHLY),
+        {**_s(scoped), "date_from": date_from, "date_to": date_to},
+    ).mappings()
+    return [
+        {
+            "itemCode": r["item_code"],
+            "month": r["ym"],
+            "qty": str(r["ship_qty"] - r["return_qty"]),
+            "shipQty": str(r["ship_qty"]),
+            "returnQty": str(r["return_qty"]),
+        }
+        for r in rows
+    ]

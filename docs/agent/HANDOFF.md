@@ -1,3 +1,13 @@
+## 2026-12-31 SCM(DSN-26) 1b 교차 조회 완료 — DB·화면 0 (다음: 1c 계획 기준)
+
+- **제공 함수 셋을 남의 집에 지었다**: ERP `shipments_monthly(from, to)`, MES `capacity(month)`·`production_plan(month)`. SCM 제공은 `fs/scm/interface.py` 5종(`demand_forecast`·`sop_plan`·`inventory_policies`·`supplier_scores`·`monthly_summary`). 브랜치 `scm-1b`, **push만 했고 배포는 안 했다.**
+- **수요 이력은 음수가 될 수 있다.** `shipments_monthly`는 확정 출하 − 확정 반품을 그대로 준다. 시드가 실제로 그렇다(출하 없는 달에 반품 한 건). `scm.demand_history`는 `qty >= 0`이라 **1d의 SC-03이 0으로 깎고 그렇게 말해야 한다** — 여기서 깎으면 사실이 사라진다.
+- **시드에 표준 사이클이 하나도 없다**(`mes.route_step.standard_cycle_sec` 10줄 전부 NULL). 그래서 `capacity`는 품목을 목록에서 빼지 않고 **`capacityQty`를 None**으로 준다. 1e의 SC-06은 **'능력 모름'을 말할 줄 알아야 한다** — 0으로 보이면 "못 만든다"는 거짓말이 된다. `unknownCycleSteps`가 0이 아니면 능력은 낙관값이다.
+- **근무조도 없다**(`mes.shift` 0행). 지금은 근무조 시간이 0이라 모든 품목이 None이다. 1f 시드에서 근무조와 표준 사이클을 넣을지 그때 정한다.
+- **테스트의 달을 박지 말 것.** 테스트 템플릿은 **2026-09-24** 기준이라 로컬 개발 템플릿(2026-12-31)과 시드 달이 다르다. 데이터에서 찾아 쓴다 — 박았다가 7건이 빈 목록으로 깨졌다.
+- **ruff는 `--config backend/pyproject.toml`로.** 저장소 뿌리에서 맨손으로 돌리면 import를 CI와 반대로 정렬한다.
+- **검증**: `test_scm_interfaces.py` 14건 · 교차 조회 계약 전체(`-k interface`) **90건** 통과 · ruff(CI 범위 553파일) 통과. 백엔드 전체 pytest·프런트·CI는 1f 끝에 한 번.
+
 ## 2026-12-31 SCM(DSN-26) 1a DB 완료 — 화면 없음 (다음: 1b 교차 조회)
 
 - **마이그레이션 `scm1`**(74문, down `crm1`). scm **9표**, 업무 스키마 15 → **16**, 표 344 → **353**, FK 869 → **881**. `tools/apply_scm1.py` 신설, `fs/common/modules.py`에 `scm` 한 줄. **커밋만 했고 push·배포는 안 했다.**
