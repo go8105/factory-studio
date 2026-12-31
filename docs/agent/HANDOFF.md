@@ -1,3 +1,16 @@
+## 2026-12-31 SCM(DSN-26) 1a DB 완료 — 화면 없음 (다음: 1b 교차 조회)
+
+- **마이그레이션 `scm1`**(74문, down `crm1`). scm **9표**, 업무 스키마 15 → **16**, 표 344 → **353**, FK 869 → **881**. `tools/apply_scm1.py` 신설, `fs/common/modules.py`에 `scm` 한 줄. **커밋만 했고 push·배포는 안 했다.**
+- **설계서 §4-2를 믿지 말 것.** 목표 스키마에 `erp.sales_plan.scm_forecast_ref`가 더 있었다 — PLM-1a·CRM-1a에 이어 **세 번째 같은 틀림**이다. 새 솔루션 1a는 `schema-target.json`에서 다른 스키마의 칸을 먼저 뒤진다(`grep`이 아니라 칸 이름에 솔루션 키가 들어 있는지).
+- **단계표를 DSN-26 §7-2에 넣었다**: 1a DB ✓ / 1b 교차 조회 / 1c 계획 기준(SC-09·SC-10, SCM 개통) / 1d 수요 예측(SC-03~05) / 1e S&OP·재고 정책·공급처(SC-06~08) / 1f 연계·분석·시드(SC-01·SC-02 + **SCM 밖 화면 셋**).
+- **1b는 남의 집에 함수를 짓는다**: ERP `shipments_monthly(from, to)`, MES `capacity(month)`·`production_plan(month)`. 나머지(ERP `purchase_orders`·`partners`, WMS `stock_on_hand`·`receipts`, QMS `supplier_grades`, CRM `pipeline_summary`, core `holidays`)는 이미 있다.
+- **검증**: db:validate 0 · 격리 R1~R6 0 · 도구 143건 · 새 DB DDL 대조 0(sha `0d890fa8`) · downgrade base↔upgrade 왕복 0 · **모듈 행 17을 깔아 둔 채 `scm1`만 되돌려** 16으로 줄고 다시 올려 0 · `test_seed`·`test_common` 30건 · 로컬 DB·템플릿 재생성(공간 407 / 세대 419).
+- **미실행**: 백엔드 전체 pytest, 프런트, 로컬 CI 5단계, GitHub CI. 1f 끝에 한 번 돌린다.
+- **주의**:
+  - **게스트 복사 여유가 0.06초다**(중앙값 1.94 / 한도 2.0). SCM 시드가 들어가는 **1f에서 반드시 넘긴다.** 한도를 올리지 말고 `copy.py`의 임시 ID 지도 98개 CREATE/DROP(약 0.37초)을 고칠 것.
+  - `scm_forecast_ref`에 **유니크를 달지 않았다.** 확정 예측 하나가 여러 월 판매계획을 낳는다 — CRM의 거래처·견적 칸과 짝 관계가 다르다.
+  - 테스트 DB는 모두 지웠다. 로컬에 남은 DB는 `factory_studio`뿐(`fs_scm1a_test`는 이 작업으로 새로 만든 것).
+
 ## 2026-12-30 CRM(DSN-25) 1a~1f 완료 — main 병합·운영 배포 끝 (다음: SCM DSN-26)
 
 - **운영 `b405f78` → `57ce828`.** 확인: eip 200 · www 200 · DDL 대조 0 · 재시작 뒤 5xx 0건. 백업 `~/fs-backups/20261230-180503-57ce828.dump` — 되돌리려면 운영 폴더에서 `git checkout --detach b405f78` + 그 덤프.

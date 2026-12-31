@@ -741,6 +741,7 @@ erDiagram
     varchar status "상태"
     timestamptz confirmed_at "확정 시각 NULL"
     timestamptz created_at "등록 시각"
+    varchar scm_forecast_ref "SCM 확정 예측 NULL"
   }
   erp_sales_plan_line {
     bigint id PK "내부 식별자"

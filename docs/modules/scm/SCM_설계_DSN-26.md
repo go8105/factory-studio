@@ -181,3 +181,20 @@
 | Q3 | **확정 예측 → ERP 판매계획 초안, CRM은 참고만** |
 | Q4~Q6 | **S&OP·개략 능력, 재고 정책 → WMS, 공급처 성과 모두 포함** |
 | Q7 | 범위 18/22(제외: 머신러닝·APS·협업 포털·네트워크 설계) |
+
+### 7-2. 단계 (2026-12-31)
+
+| 단계 | 범위 |
+|---|---|
+| **1a DB** | 마이그레이션 `scm1`(scm 9표 + `core.workspace_module`·`core.app_review` 모듈 키 CHECK에 'scm' + **`erp.sales_plan`의 `scm_forecast_ref`**), `fs/common/modules.py`에 `scm`, schema.json·ERD·DB설계서 갱신 |
+| **1b 교차 조회 계약** | ERP `shipments_monthly(from, to)` 신설 · MES `capacity(month)`·`production_plan(month)` 신설 · SCM 제공 `demand_forecast(month)`·`sop_plan(month)`·`inventory_policies()`·`supplier_scores(month)`·`monthly_summary(month)`. ERP `purchase_orders`·`partners`, WMS `stock_on_hand`·`receipts`, QMS `supplier_grades`, CRM `pipeline_summary`, core `holidays`는 이미 있다 |
+| **1c 계획 기준** | SC-09 계획 품목 · SC-10 공급처 품목 (SCM 솔루션 개통) |
+| **1d 수요 예측** | SC-03 수요 이력(ERP 가져오기) · SC-04 수요 예측(세 방법 비교·조정·확정) · SC-05 예측 정확도 |
+| **1e S&OP·재고 정책·공급처** | SC-06 S&OP(품목 × 월 표, 부족·과잉) · SC-07 재고 정책 · SC-08 공급처 성과 |
+| **1f 연계·분석·시드** | 확정 예측 → **ERP "SCM에서 가져오기"**(판매계획 초안) · MES 생산계획 참고 · WMS 안전재고 반영 · SC-01 대시보드 · SC-02 품목 수급 현황 · 시드·도움말·런처 타일 |
+
+#### 1a에서 정한 것 (2026-12-31)
+| 자리 | 정한 것 |
+|---|---|
+| §4-2와 목표 스키마 | §4-2는 "다른 스키마 변경 1건"(모듈 키)이라고 적었지만 목표 스키마에는 **`erp.sales_plan.scm_forecast_ref`**(Q3)도 있다. PLM-1a·CRM-1a와 같은 틀림이고 **목표가 맞다** — 1f로 미루면 `scm2`를 따로 만들어야 하므로 1a에서 같이 넣었다 |
+| 받는 쪽 칸의 유니크 | **달지 않는다.** 확정 예측 한 건이 여러 월 판매계획을 낳으므로 추적용 참조일 뿐이다(CRM의 거래처·견적 칸과 다르다) |
