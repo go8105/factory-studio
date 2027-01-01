@@ -17,10 +17,14 @@ from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
 from fs.common.scope import seed_ready
-from fs.scm import masters, service
+from fs.scm import demand, forecast, masters, service
 from fs.scm.schema import (
+    DemandCapture,
+    LineAdjust,
+    MethodPick,
     PlanItemCreate,
     PlanItemUpdate,
+    RunCreate,
     SupplierItemCreate,
     SupplierItemUpdate,
 )
@@ -148,3 +152,115 @@ def list_partner_candidates(context: Auth) -> dict:
     """공급처로 고를 ERP 매입처. ERP가 꺼져 있으면 `sourceOff`로 알린다."""
     found = service.partner_candidates(context)
     return {"data": {"sourceOff": found is None, "rows": found or []}}
+
+
+# ---- 수요 이력 (SC-03) ----
+@router.get("/demand-history")
+def list_demand_history(
+    context: Auth,
+    offset: int = 0,
+    limit: int = 50,
+    item_code: str | None = None,
+    month_from: str | None = None,
+    month_to: str | None = None,
+) -> dict:
+    page = Page(offset, limit).checked()
+    rows, total = demand.history(
+        context,
+        item_code=item_code,
+        month_from=month_from,
+        month_to=month_to,
+        offset=page.offset,
+        limit=page.limit,
+    )
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+@router.post("/demand-history/capture", dependencies=[Depends(seed_ready("erp"))])
+def post_demand_capture(
+    payload: DemandCapture,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": demand.capture(context, payload.date_from, payload.date_to, key)}
+
+
+# ---- 수요 예측 (SC-04) ----
+@router.get("/forecast-runs")
+def list_forecast_runs(context: Auth, offset: int = 0, limit: int = 20) -> dict:
+    page = Page(offset, limit).checked()
+    rows, total = forecast.runs(context, offset=page.offset, limit=page.limit)
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+@router.post("/forecast-runs", status_code=201)
+def post_forecast_run(
+    payload: RunCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": forecast.create_run(
+            context, payload.base_month, payload.horizon_months, key
+        )
+    }
+
+
+@router.get("/forecast-runs/{run_id}/lines")
+def list_forecast_lines(run_id: int, context: Auth) -> dict:
+    return {"data": forecast.lines(context, run_id)}
+
+
+@router.post("/forecast-runs/{run_id}/confirm")
+def post_forecast_confirm(
+    run_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": forecast.confirm(context, run_id, key)}
+
+
+@router.post("/forecast-runs/{run_id}/method")
+def post_forecast_method(
+    run_id: int,
+    payload: MethodPick,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": forecast.set_method(
+            context, run_id, payload.item_code, payload.method, key
+        )
+    }
+
+
+@router.patch("/forecast-lines/{line_id}")
+def patch_forecast_line(
+    line_id: int,
+    payload: LineAdjust,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": forecast.adjust(context, line_id, payload.qty, payload.reason, key)}
+
+
+# ---- 예측 정확도 (SC-05) ----
+@router.get("/accuracy")
+def get_accuracy(context: Auth, month_from: str, month_to: str) -> dict:
+    return {"data": forecast.accuracy(context, month_from, month_to)}

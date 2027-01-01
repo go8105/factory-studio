@@ -59,3 +59,93 @@ export const options = <T,>(
   label: (row: T) => string,
 ): Record<string, string> =>
   Object.fromEntries((found?.rows ?? []).map((r) => [code(r), label(r)]));
+
+export type DemandRow = {
+  id: number;
+  itemCode: string;
+  itemName: string | null;
+  unit: string | null;
+  historyMonth: string;
+  qty: string;
+  capturedAt: string;
+};
+
+export type CaptureResult = {
+  added: number;
+  updated: number;
+  unchanged: number;
+  clamped: number;
+  skipped: number;
+  months: string[];
+};
+
+export type Run = {
+  id: number;
+  runNo: string;
+  baseMonth: string;
+  horizonMonths: number;
+  version: number;
+  status: "draft" | "confirmed" | "superseded";
+  confirmedAt: string | null;
+  createdAt: string;
+  lineCount: number;
+  itemCount: number;
+  /** 등록했지만 이력이 없어 줄을 못 만든 품목. 만들 때만 온다. */
+  withoutHistory?: string[];
+};
+
+export type Line = {
+  id: number;
+  itemCode: string;
+  itemName: string | null;
+  unit: string | null;
+  targetMonth: string;
+  method: string;
+  statQty: string;
+  adjustedQty: string;
+  adjustReason: string | null;
+  /** 되짚어 잰 오차(%). 잴 수 없었으면 null — 0%가 아니다. */
+  methodMape: string | null;
+};
+
+export type AccuracyRow = {
+  itemCode: string;
+  itemName: string | null;
+  month: string;
+  actual: string;
+  forecast: string | null;
+  method: string | null;
+  baseMonth: string | null;
+  ape: string | null;
+};
+
+export type Accuracy = {
+  rows: AccuracyRow[];
+  summary: {
+    measured: number;
+    mape: string | null;
+    bias: string | null;
+    byMethod: Record<string, string>;
+  };
+};
+
+export const RUN_LABEL: Record<Run["status"], string> = {
+  draft: "작성 중",
+  confirmed: "확정",
+  superseded: "물러남",
+};
+export const RUN_TONE: Record<Run["status"], "normal" | "warning" | "issue"> = {
+  draft: "warning",
+  confirmed: "normal",
+  superseded: "issue",
+};
+
+/** 수량은 소수 셋째 자리까지 저장된다. 읽을 때는 꼬리 0을 떼어 준다. */
+export const qty = (value: string) => Number(value).toLocaleString("ko-KR");
+
+/** 지난달. 기준 월의 기본값이다 — 이번 달은 아직 실적이 다 모이지 않았다. */
+export const lastMonth = () => {
+  const now = new Date();
+  now.setMonth(now.getMonth() - 1);
+  return now.toISOString().slice(0, 7);
+};

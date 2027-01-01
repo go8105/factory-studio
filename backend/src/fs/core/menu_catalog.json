@@ -1426,6 +1426,24 @@
       "title": "공급망관리",
       "screens": [
         {
+          "path": "demand-history",
+          "id": "SC-03",
+          "label": "수요 이력",
+          "group": "수요"
+        },
+        {
+          "path": "forecasts",
+          "id": "SC-04",
+          "label": "수요 예측",
+          "group": "수요"
+        },
+        {
+          "path": "accuracy",
+          "id": "SC-05",
+          "label": "예측 정확도",
+          "group": "수요"
+        },
+        {
           "path": "plan-items",
           "id": "SC-09",
           "label": "계획 품목",

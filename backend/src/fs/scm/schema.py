@@ -70,3 +70,32 @@ class SupplierItemUpdate(ApiModel):
     contract_lead_time_days: int | None = Field(
         None, alias="contractLeadTimeDays", ge=0, le=365
     )
+
+
+MONTH = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
+Month = Annotated[str, Field(pattern=MONTH)]
+Plain = Literal["MA", "SES", "SEASONAL"]
+
+
+class DemandCapture(ApiModel):
+    """ERP 출하 실적을 가져올 기간(양끝 포함)."""
+
+    date_from: date = Field(alias="dateFrom")
+    date_to: date = Field(alias="dateTo")
+
+
+class RunCreate(ApiModel):
+    """기준 월까지의 이력으로 다음 달부터 수평선만큼 예측한다."""
+
+    base_month: Month = Field(alias="baseMonth")
+    horizon_months: int = Field(12, alias="horizonMonths", ge=1, le=24)
+
+
+class LineAdjust(ApiModel):
+    qty: Decimal = Field(ge=0)
+    reason: str | None = Field(None, max_length=300)
+
+
+class MethodPick(ApiModel):
+    item_code: Code = Field(alias="itemCode")
+    method: Plain

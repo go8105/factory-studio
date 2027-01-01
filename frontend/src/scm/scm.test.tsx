@@ -190,3 +190,120 @@ it("SC-10 등록은 고른 공급처 코드를 그대로 보낸다", async () =>
     validFrom: "2027-01-01",
   });
 });
+
+const RUN = {
+  id: 7,
+  runNo: "FC-2026-12-01",
+  baseMonth: "2026-12",
+  horizonMonths: 2,
+  version: 1,
+  status: "draft",
+  confirmedAt: null,
+  createdAt: "2027-01-01T00:00:00Z",
+  lineCount: 2,
+  itemCount: 1,
+};
+const LINE = {
+  id: 11,
+  itemCode: "FG-C100",
+  itemName: "커넥터 C100",
+  unit: "EA",
+  targetMonth: "2027-01",
+  method: "MA",
+  statQty: "100.000",
+  adjustedQty: "100.000",
+  adjustReason: null,
+  methodMape: null,
+};
+
+it("SC-03 0으로 내린 달이 있으면 몇 건인지 말한다", async () => {
+  mount("/scm/demand-history", {
+    [`GET ${S}/demand-history`]: ok([]),
+    [`POST ${S}/demand-history/capture`]: ok({
+      added: 3,
+      updated: 1,
+      unchanged: 0,
+      clamped: 2,
+      skipped: 5,
+      months: ["2026-11", "2026-12"],
+    }),
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "ERP에서 가져오기" }),
+  );
+  const note = await screen.findByRole("status");
+  expect(note).toHaveTextContent("새로 3건");
+  expect(note).toHaveTextContent("반품이 더 많아 0으로 내린 달 2건");
+  expect(note).toHaveTextContent("계획 품목이 아니어서 건너뛴 줄 5건");
+});
+
+it("SC-04 되짚은 오차가 없으면 0%가 아니라 '없음'이다", async () => {
+  mount("/scm/forecasts", {
+    [`GET ${S}/forecast-runs`]: ok([RUN]),
+    [`GET ${S}/forecast-runs/7/lines`]: ok([LINE]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("FC-2026-12-01 명세")).toBeVisible();
+  expect(await screen.findByText("없음")).toBeVisible();
+  expect(screen.queryByText("0.0%")).toBeNull();
+});
+
+it("SC-04 확정한 예측에는 조정도 확정도 없다", async () => {
+  mount("/scm/forecasts", {
+    [`GET ${S}/forecast-runs`]: ok([{ ...RUN, status: "confirmed" }]),
+    [`GET ${S}/forecast-runs/7/lines`]: ok([LINE]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("FC-2026-12-01 명세")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "조정" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "방법 바꾸기" })).toBeNull();
+});
+
+it("SC-04 조정은 사유 칸과 함께 연다", async () => {
+  const fetcher = mount("/scm/forecasts", {
+    [`GET ${S}/forecast-runs`]: ok([RUN]),
+    [`GET ${S}/forecast-runs/7/lines`]: ok([LINE]),
+    [`PATCH ${S}/forecast-lines/11`]: ok({ ...LINE, adjustedQty: "150.000" }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  await screen.findByText("FC-2026-12-01 명세");
+  fireEvent.click(await screen.findByRole("button", { name: "조정" }));
+  fireEvent.change(await screen.findByLabelText("쓸 값"), {
+    target: { value: "150" },
+  });
+  fireEvent.change(screen.getByLabelText("조정 사유"), {
+    target: { value: "전시회 수요" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "조정 저장" }));
+  await waitFor(() =>
+    expect(sent(fetcher, "PATCH", "/forecast-lines/11")).toHaveLength(1),
+  );
+  expect(
+    JSON.parse(
+      String(sent(fetcher, "PATCH", "/forecast-lines/11")[0][1]!.body),
+    ),
+  ).toEqual({ qty: "150", reason: "전시회 수요" });
+});
+
+it("SC-05 맞대 볼 것이 없으면 '없음'이다", async () => {
+  mount("/scm/accuracy", {
+    [`GET ${S}/accuracy`]: ok({
+      rows: [
+        {
+          itemCode: "FG-C100",
+          itemName: "커넥터 C100",
+          month: "2026-12",
+          actual: "100.000",
+          forecast: null,
+          method: null,
+          baseMonth: null,
+          ape: null,
+        },
+      ],
+      summary: { measured: 0, mape: null, bias: null, byMethod: {} },
+    }),
+  });
+  expect(await screen.findAllByText("없음")).not.toHaveLength(0);
+  expect(await screen.findByText("맞대 볼 실적이 없습니다")).toBeVisible();
+});

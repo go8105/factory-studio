@@ -20,6 +20,12 @@ MODULE = "scm"
 _S = "workspace_id=:w AND generation_id=:g"
 
 
+def _on(alias: str) -> str:
+    """별칭을 쓰는 질의의 범위 조건. `f"{alias}.{_S}"`로 붙이면 **뒤 칸이 별칭 없이 남아**
+    여러 표를 이은 질의에서 `generation_id is ambiguous`로 터진다."""
+    return f"{alias}.workspace_id=:w AND {alias}.generation_id=:g"
+
+
 def _scope(context: AuthContext) -> dict[str, int]:
     return {"w": context.workspace_id, "g": context.generation_id}
 
@@ -32,6 +38,14 @@ def _invalid(field: str, message: str) -> ApiError:
         "입력값을 확인해 주세요.",
         {"fields": {camel(field): message}},
     )
+
+
+def _conflict(message: str, reason: str, **details: Any) -> ApiError:
+    return ApiError(409, "PRECONDITION_NOT_MET", message, {"reason": reason, **details})
+
+
+def _missing(message: str) -> ApiError:
+    return ApiError(404, "NOT_FOUND", message)
 
 
 def item_candidates(context: AuthContext) -> list[dict[str, Any]] | None:
