@@ -107,7 +107,10 @@ def sop_plan(
             "productionQty": _num(r["production_qty"]),
             "targetDays": _num(r["target_days"]),
             "projectedInventory": _num(r["projected_inventory"]),
-            "short": r["production_qty"] > r["capacity_qty"],
+            # 능력 0은 **모름**이다(MES가 표준 사이클·설비·근무조를 모를 때). 모르는 것을
+            # 부족이라 말하지 않는다 — `capacityKnown`이 거짓이면 `short`는 뜻이 없다.
+            "capacityKnown": r["capacity_qty"] > 0,
+            "short": r["capacity_qty"] > 0 and r["production_qty"] > r["capacity_qty"],
         }
         for r in rows
     ]

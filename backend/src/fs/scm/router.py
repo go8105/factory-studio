@@ -17,14 +17,16 @@ from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
 from fs.common.scope import seed_ready
-from fs.scm import demand, forecast, masters, service
+from fs.scm import demand, forecast, masters, policy, service, sop, supplier
 from fs.scm.schema import (
     DemandCapture,
     LineAdjust,
     MethodPick,
+    MonthPick,
     PlanItemCreate,
     PlanItemUpdate,
     RunCreate,
+    SopCreate,
     SupplierItemCreate,
     SupplierItemUpdate,
 )
@@ -264,3 +266,112 @@ def patch_forecast_line(
 @router.get("/accuracy")
 def get_accuracy(context: Auth, month_from: str, month_to: str) -> dict:
     return {"data": forecast.accuracy(context, month_from, month_to)}
+
+
+# ---- S&OP (SC-06) ----
+@router.get("/sop-plans")
+def list_sop_plans(context: Auth, offset: int = 0, limit: int = 20) -> dict:
+    page = Page(offset, limit).checked()
+    rows, total = sop.plans(context, offset=page.offset, limit=page.limit)
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+# 능력은 MES, 기초 재고는 WMS에서 읽는다. 지연 복사(W0-1) 때문에 그 공간에서 한 번도 열지
+# 않았으면 '꺼짐'으로 보이므로 여기서 둘 다 깨운다 — SC-03의 ERP와 같은 처리다.
+@router.post(
+    "/sop-plans",
+    status_code=201,
+    dependencies=[Depends(seed_ready("mes")), Depends(seed_ready("wms"))],
+)
+def post_sop_plan(
+    payload: SopCreate,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {
+        "data": sop.create_plan(
+            context, payload.sop_month, payload.target_days, payload.note, key
+        )
+    }
+
+
+@router.get("/sop-plans/{plan_id}/lines")
+def list_sop_lines(plan_id: int, context: Auth) -> dict:
+    return {"data": sop.lines(context, plan_id)}
+
+
+@router.post("/sop-plans/{plan_id}/confirm")
+def post_sop_confirm(
+    plan_id: int,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": sop.confirm(context, plan_id, key)}
+
+
+# ---- 재고 정책 (SC-07) ----
+@router.get("/inventory-policies")
+def list_inventory_policies(
+    context: Auth, offset: int = 0, limit: int = 50, status: str = "proposed"
+) -> dict:
+    page = Page(offset, limit).checked()
+    rows, total = policy.policies(
+        context, status=status or None, offset=page.offset, limit=page.limit
+    )
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+@router.post("/inventory-policies/calculate")
+def post_policy_calculate(
+    payload: MonthPick,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": policy.calculate(context, payload.month, key)}
+
+
+# ---- 공급처 성과 (SC-08) ----
+@router.get("/supplier-scores")
+def list_supplier_scores(
+    context: Auth, offset: int = 0, limit: int = 50, month: str | None = None
+) -> dict:
+    page = Page(offset, limit).checked()
+    rows, total = supplier.scores(
+        context, month=month, offset=page.offset, limit=page.limit
+    )
+    return {
+        "data": rows,
+        "page": {"offset": page.offset, "limit": page.limit, "total": total},
+    }
+
+
+# QMS까지 깨운다 — 한 번도 열지 않았으면 `module_available`이 거짓이라(W0-1) 품질을 빼고
+# 환산한 뒤 "QMS를 꺼 뒀다"고 거짓말한다.
+@router.post(
+    "/supplier-scores/evaluate",
+    dependencies=[
+        Depends(seed_ready("erp")),
+        Depends(seed_ready("wms")),
+        Depends(seed_ready("qms")),
+    ],
+)
+def post_supplier_evaluate(
+    payload: MonthPick,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+) -> dict:
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": supplier.evaluate(context, payload.month, key)}

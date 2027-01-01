@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from itertools import pairwise
 
 METHODS = ("MA", "SES", "SEASONAL")
 WINDOW = 3  # 이동평균이 보는 달 수
@@ -98,3 +99,102 @@ def months_after(base_month: str, count: int) -> list[str]:
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
         out.append(f"{year:04d}-{month:02d}")
     return out
+
+
+# ---- 재고 정책 셈 (DSN-26 F31, Q5) ----
+
+MIN_POINTS = 2  # 표준편차를 말하려면 적어도 두 달이 있어야 한다
+MONTH_DAYS = Decimal(30)  # 리드타임(일)을 월 단위 수요에 맞출 때 쓰는 한 달
+# 서비스 수준 → 표준정규 z. DB가 0.80~0.995로 막으므로 그 바깥은 양끝으로 잘린다.
+# 표에 없는 값은 이웃 둘 사이에서 곧게 잇는다.
+Z_TABLE: tuple[tuple[Decimal, Decimal], ...] = (
+    (Decimal("0.800"), Decimal("0.842")),
+    (Decimal("0.850"), Decimal("1.036")),
+    (Decimal("0.900"), Decimal("1.282")),
+    (Decimal("0.950"), Decimal("1.645")),
+    (Decimal("0.975"), Decimal("1.960")),
+    (Decimal("0.990"), Decimal("2.326")),
+    (Decimal("0.995"), Decimal("2.576")),
+)
+
+
+def z_for(service_level: Decimal) -> Decimal:
+    """서비스 수준의 z. 표 사이는 곧게 잇는다 — 셋째 자리까지."""
+    if service_level <= Z_TABLE[0][0]:
+        return Z_TABLE[0][1]
+    for (low, z_low), (high, z_high) in pairwise(Z_TABLE):
+        if service_level <= high:
+            share = (service_level - low) / (high - low)
+            return (z_low + share * (z_high - z_low)).quantize(Decimal("0.001"))
+    return Z_TABLE[-1][1]
+
+
+def stdev(values: list[Decimal]) -> Decimal | None:
+    """표본 표준편차. 두 달이 안 되면 **0이 아니라 None** — 변동을 재 보지 않은 것이다."""
+    if len(values) < MIN_POINTS:
+        return None
+    mean = _mean(values)
+    variance = sum(((v - mean) ** 2 for v in values), Decimal(0)) / Decimal(
+        len(values) - 1
+    )
+    return variance.sqrt()
+
+
+def policy(
+    values: list[Decimal], lead_time_days: int, service_level: Decimal
+) -> tuple[Decimal, Decimal, Decimal, Decimal] | None:
+    """`(월평균, 표준편차, 안전재고, 재주문점)`. 변동을 잴 수 없으면 None.
+
+    안전재고 = z × 월 수요 표준편차 × √(리드타임 ÷ 30),
+    재주문점 = 월평균 수요 × 리드타임 ÷ 30 + 안전재고 (Q5).
+    """
+    deviation = stdev(values)
+    if deviation is None:
+        return None
+    average = _mean(values)
+    months = Decimal(lead_time_days) / MONTH_DAYS
+    safety = _q(z_for(service_level) * deviation * months.sqrt())
+    return (
+        average.quantize(Decimal("0.001")),
+        _q(deviation),
+        safety,
+        _q(average * months + safety),
+    )
+
+
+# ---- 공급처 종합 점수 (DSN-26 F33, Q6) ----
+
+DELIVERY_WEIGHT = Decimal(50)
+LEAD_WEIGHT = Decimal(20)
+QUALITY_WEIGHT = Decimal(30)
+# QMS 등급 → 그 항목에서 받는 몫. A 30점·B 20점·C 10점·D 0점과 같다.
+QUALITY_POINTS = {
+    "A": Decimal(1),
+    "B": Decimal(2) / Decimal(3),
+    "C": Decimal(1) / Decimal(3),
+    "D": Decimal(0),
+}
+GRADE_CUTS = ((Decimal(90), "A"), (Decimal(80), "B"), (Decimal(70), "C"))
+
+
+def supplier_score(
+    on_time_rate: Decimal, lead_ratio: Decimal | None, quality_grade: str | None
+) -> tuple[Decimal, str]:
+    """`(종합 점수 0~100, 등급)`. 납기 50 · 리드타임 20 · 품질 30.
+
+    **잴 수 없는 항목은 0점이 아니라 빼고**, 남은 항목으로 100점을 다시 나눈다 — QMS를 꺼 둔
+    공급처가 품질 0점으로 D가 되면 안 된다. 계약 리드타임을 등록하지 않았을 때도 같다.
+    """
+    parts = [(DELIVERY_WEIGHT, on_time_rate)]
+    if lead_ratio is not None:
+        parts.append((LEAD_WEIGHT, lead_ratio))
+    if quality_grade is not None:
+        parts.append((QUALITY_WEIGHT, QUALITY_POINTS[quality_grade]))
+    weight = sum((w for w, _ in parts), Decimal(0))
+    score = (sum((w * v for w, v in parts), Decimal(0)) / weight * 100).quantize(
+        Decimal("0.1")
+    )
+    for cut, grade in GRADE_CUTS:
+        if score >= cut:
+            return score, grade
+    return score, "D"

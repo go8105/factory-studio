@@ -149,3 +149,97 @@ export const lastMonth = () => {
   now.setMonth(now.getMonth() - 1);
   return now.toISOString().slice(0, 7);
 };
+
+export type SopPlan = {
+  id: number;
+  sopMonth: string;
+  forecastRunId: number;
+  runNo: string;
+  version: number;
+  status: "draft" | "confirmed" | "superseded";
+  confirmedAt: string | null;
+  note: string | null;
+  createdAt: string;
+  lineCount: number;
+  /** 펼 때만 온다. */
+  itemCount?: number;
+  months?: string[];
+  stockOff?: boolean;
+  unknownCapacity?: number;
+};
+
+export type SopLine = {
+  id: number;
+  itemCode: string;
+  itemName: string | null;
+  unit: string | null;
+  targetMonth: string;
+  demandQty: string;
+  capacityQty: string;
+  productionQty: string;
+  targetDays: string;
+  projectedInventory: string;
+  targetInventory: string;
+  /** 거짓이면 능력을 **모르는** 것이다 — 0이 아니다. `short`는 뜻이 없다. */
+  capacityKnown: boolean;
+  short: boolean;
+  excess: boolean;
+};
+
+export type Policy = {
+  id: number;
+  itemCode: string;
+  itemName: string | null;
+  unit: string | null;
+  calcMonth: string;
+  avgMonthlyDemand: string;
+  demandStd: string;
+  leadTimeDays: number;
+  serviceLevel: string;
+  zValue: string;
+  safetyStock: string;
+  reorderPoint: string;
+  status: "proposed" | "superseded";
+  createdAt: string;
+};
+
+export type PolicyResult = {
+  month: string;
+  proposed: number;
+  /** 이력이 두 달이 안 되어 변동을 잴 수 없던 품목. */
+  skipped: string[];
+};
+
+export type Score = {
+  id: number;
+  scoreMonth: string;
+  partnerCode: string;
+  poLineCount: number;
+  onTimeRate: string;
+  avgLeadTimeDays: string;
+  /** QMS 등급 스냅샷. QMS를 꺼 뒀으면 null이다. */
+  qualityGrade: string | null;
+  score: string;
+  grade: string;
+  createdAt: string;
+};
+
+export type ScoreResult = {
+  month: string;
+  scored: number;
+  /** 참이면 품질 30점을 빼고 나머지로 환산했다. */
+  qualityOff: boolean;
+  /** 발주는 있었지만 그달 입고가 없던 공급처. 0%가 아니라 '잰 적 없음'이다. */
+  noReceipt: string[];
+};
+
+export const GRADE_TONE: Record<string, "normal" | "warning" | "issue"> = {
+  A: "normal",
+  B: "normal",
+  C: "warning",
+  D: "issue",
+};
+
+/** 비율(0~1)을 백분율로. */
+export const percent = (value: string) =>
+  `${(Number(value) * 100).toFixed(1)}%`;

@@ -90,3 +90,53 @@ def test_j_a_forecast_is_never_negative():
     falling = _history([("2026-10", 30), ("2026-11", 10), ("2026-12", 0)])
     assert st.predict("MA", falling, "2027-01") >= 0
     assert st.predict("SES", falling, "2027-01") >= 0
+
+
+# ---- SCM-1e 재고 정책·공급처 점수 ----
+
+
+def test_k_z_follows_the_service_level():
+    """서비스 수준이 높을수록 z가 커진다. 표 사이는 곧게 잇는다."""
+    assert st.z_for(Decimal("0.95")) == Decimal("1.645")
+    assert st.z_for(Decimal("0.80")) == Decimal("0.842")
+    assert st.z_for(Decimal("0.995")) == Decimal("2.576")
+    middle = st.z_for(Decimal("0.925"))
+    assert Decimal("1.282") < middle < Decimal("1.645")
+
+
+def test_l_standard_deviation_needs_two_months():
+    """한 달로는 변동을 말할 수 없다 — **0이 아니라 None**이다."""
+    assert st.stdev([Decimal(100)]) is None
+    assert st.stdev([]) is None
+    assert st.stdev([Decimal(100), Decimal(100)]) == 0
+
+
+def test_m_policy_follows_the_formula():
+    """안전재고 = z × 표준편차 × √(리드타임/30), 재주문점 = 월평균 × 리드타임/30 + 안전재고."""
+    values = [Decimal(100), Decimal(120), Decimal(80), Decimal(100)]
+    average, deviation, safety, reorder = st.policy(values, 30, Decimal("0.95"))
+    assert average == Decimal("100.000")
+    # 리드타임이 딱 한 달이면 √1 = 1이라 안전재고는 z × 표준편차 그대로다.
+    assert safety == (Decimal("1.645") * deviation).quantize(Decimal("0.001"))
+    assert reorder == (average + safety).quantize(Decimal("0.001"))
+    assert reorder >= safety, "DB CHECK가 재주문점 >= 안전재고를 요구한다"
+
+
+def test_n_policy_skips_an_item_without_variation_history():
+    assert st.policy([Decimal(100)], 30, Decimal("0.95")) is None
+
+
+def test_o_a_missing_part_is_dropped_not_zeroed():
+    """QMS를 꺼 둔 공급처가 품질 0점으로 D가 되면 안 된다."""
+    full = st.supplier_score(Decimal(1), Decimal(1), "A")
+    assert full == (Decimal("100.0"), "A")
+    # 납기·리드타임이 만점인데 품질을 모르면 100점이다 — 0점을 보태는 것이 아니다.
+    assert st.supplier_score(Decimal(1), Decimal(1), None) == (Decimal("100.0"), "A")
+    assert st.supplier_score(Decimal(1), None, None) == (Decimal("100.0"), "A")
+    # 품질이 D면 30점을 잃어 70점이다.
+    assert st.supplier_score(Decimal(1), Decimal(1), "D") == (Decimal("70.0"), "C")
+
+
+def test_p_grades_follow_the_score():
+    assert st.supplier_score(Decimal("0.5"), Decimal(1), "D")[1] == "D"
+    assert st.supplier_score(Decimal("0.8"), Decimal(1), "B")[1] == "B"

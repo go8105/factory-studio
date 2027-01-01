@@ -5,8 +5,11 @@ import { Accuracy } from "./Accuracy";
 import { DemandHistory } from "./DemandHistory";
 import { Forecasts } from "./Forecasts";
 import { PlanItems } from "./PlanItems";
+import { Policies } from "./Policies";
 import { ScmLayout } from "./ScmLayout";
+import { Sop } from "./Sop";
 import { SupplierItems } from "./SupplierItems";
+import { SupplierScores } from "./SupplierScores";
 
 export default function ScmRoutes() {
   return (
@@ -16,6 +19,9 @@ export default function ScmRoutes() {
         <Route path="demand-history" element={<DemandHistory />} />
         <Route path="forecasts" element={<Forecasts />} />
         <Route path="accuracy" element={<Accuracy />} />
+        <Route path="sop" element={<Sop />} />
+        <Route path="inventory-policies" element={<Policies />} />
+        <Route path="supplier-scores" element={<SupplierScores />} />
         <Route path="plan-items" element={<PlanItems />} />
         <Route path="supplier-items" element={<SupplierItems />} />
         <Route path="*" element={<NotFound />} />

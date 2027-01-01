@@ -1444,6 +1444,24 @@
           "group": "수요"
         },
         {
+          "path": "sop",
+          "id": "SC-06",
+          "label": "S&OP",
+          "group": "수급"
+        },
+        {
+          "path": "inventory-policies",
+          "id": "SC-07",
+          "label": "재고 정책",
+          "group": "수급"
+        },
+        {
+          "path": "supplier-scores",
+          "id": "SC-08",
+          "label": "공급처 성과",
+          "group": "수급"
+        },
+        {
           "path": "plan-items",
           "id": "SC-09",
           "label": "계획 품목",

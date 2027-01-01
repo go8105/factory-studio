@@ -99,3 +99,17 @@ class LineAdjust(ApiModel):
 class MethodPick(ApiModel):
     item_code: Code = Field(alias="itemCode")
     method: Plain
+
+
+class SopCreate(ApiModel):
+    """확정 예측을 받아 S&OP를 편다. 목표 일수는 계획 한 벌에 하나다(품목별 목표는 아직 없다)."""
+
+    sop_month: Month = Field(alias="sopMonth")
+    target_days: Decimal = Field(
+        Decimal(30), alias="targetDays", ge=Decimal(0), le=Decimal(365)
+    )
+    note: str | None = Field(None, max_length=1000)
+
+
+class MonthPick(ApiModel):
+    month: Month

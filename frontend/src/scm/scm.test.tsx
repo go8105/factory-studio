@@ -307,3 +307,102 @@ it("SC-05 맞대 볼 것이 없으면 '없음'이다", async () => {
   expect(await screen.findAllByText("없음")).not.toHaveLength(0);
   expect(await screen.findByText("맞대 볼 실적이 없습니다")).toBeVisible();
 });
+
+// ---- SCM-1e: SC-06 S&OP · SC-07 재고 정책 · SC-08 공급처 성과 ----
+
+const PLAN_ROW = {
+  id: 3,
+  sopMonth: "2026-12",
+  forecastRunId: 7,
+  runNo: "FC-2026-12-01",
+  version: 1,
+  status: "draft" as const,
+  confirmedAt: null,
+  note: null,
+  createdAt: "2027-01-01T00:00:00Z",
+  lineCount: 1,
+};
+const SOP_LINE = {
+  id: 21,
+  itemCode: "FG-C100",
+  itemName: "커넥터 C100",
+  unit: "EA",
+  targetMonth: "2027-01",
+  demandQty: "100.000",
+  capacityQty: "0.000",
+  productionQty: "200.000",
+  targetDays: "30.0",
+  projectedInventory: "100.000",
+  targetInventory: "100.000",
+  capacityKnown: false,
+  short: false,
+  excess: false,
+};
+
+it("SC-06 능력을 모르면 0이 아니라 '모름'이고 부족이라 말하지 않는다", async () => {
+  mount("/scm/sop", {
+    [`GET ${S}/sop-plans`]: ok([PLAN_ROW]),
+    [`GET ${S}/sop-plans/3/lines`]: ok([SOP_LINE]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("2026-12 v1 명세")).toBeVisible();
+  expect(await screen.findByText("모름")).toBeVisible();
+  expect(screen.queryByText("능력 부족")).toBeNull();
+});
+
+it("SC-06 능력이 모자라면 경고를 띄우되 숫자는 그대로 둔다", async () => {
+  mount("/scm/sop", {
+    [`GET ${S}/sop-plans`]: ok([PLAN_ROW]),
+    [`GET ${S}/sop-plans/3/lines`]: ok([
+      { ...SOP_LINE, capacityQty: "50.000", capacityKnown: true, short: true },
+    ]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("능력 부족")).toBeVisible();
+  expect(await screen.findByText("200")).toBeVisible();
+});
+
+it("SC-06 확정한 계획에는 확정 단추가 없다", async () => {
+  mount("/scm/sop", {
+    [`GET ${S}/sop-plans`]: ok([{ ...PLAN_ROW, status: "confirmed" }]),
+    [`GET ${S}/sop-plans/3/lines`]: ok([SOP_LINE]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "명세" }));
+  expect(await screen.findByText("2026-12 v1 명세")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
+});
+
+it("SC-07 이력이 모자라 건너뛴 품목을 이름으로 알린다", async () => {
+  mount("/scm/inventory-policies", {
+    [`GET ${S}/inventory-policies`]: ok([]),
+    [`POST ${S}/inventory-policies/calculate`]: ok({
+      month: "2026-12",
+      proposed: 0,
+      skipped: ["FG-C100"],
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "산정" }));
+  expect(await screen.findByText(/건너뛴 품목: FG-C100/)).toBeVisible();
+});
+
+it("SC-08 QMS 등급이 없으면 D가 아니라 '없음'이다", async () => {
+  mount("/scm/supplier-scores", {
+    [`GET ${S}/supplier-scores`]: ok([
+      {
+        id: 5,
+        scoreMonth: "2026-12",
+        partnerCode: "S-001",
+        poLineCount: 4,
+        onTimeRate: "0.7500",
+        avgLeadTimeDays: "12.0",
+        qualityGrade: null,
+        score: "85.0",
+        grade: "B",
+        createdAt: "2027-01-01T00:00:00Z",
+      },
+    ]),
+  });
+  expect(await screen.findByText("없음")).toBeVisible();
+  expect(await screen.findByText("75.0%")).toBeVisible();
+  expect(await screen.findByText("B")).toBeVisible();
+});
