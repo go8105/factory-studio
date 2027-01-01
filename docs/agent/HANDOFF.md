@@ -1,3 +1,14 @@
+## 2027-01-01 SCM(DSN-26) 1c 계획 기준 완료 — SCM 개통 (다음: 1d 수요 예측)
+
+- **SC-09 계획 품목 · SC-10 공급처 품목.** 메뉴 240 → **242**, 화면 2/10. `fs/scm/{service,schema,masters,router}.py` 신설, `main.py`에 라우터 등록. 브랜치 `scm-1c`, **push만 했고 배포는 안 했다.** DB 변경 0.
+- **할당 비율 합 100은 넘는 것만 막는다.** 설계 §4는 "합 = 100(저장 시 검사)"이지만 그대로 하면 첫 공급처 60%를 저장할 수 없다. 모자란 것은 받고 제목 줄에 "100% 미달 N건"을 띄운다.
+- **경고는 `actions`(제목 줄)에 둔다.** `ScreenIntro`는 `<details>`라 접혀 있다 — 접힌 곳의 경고는 없는 것과 같다. 1d~1f에서도 같다.
+- **후보 목록에는 `seed_ready`를 건다.** 그 공간에서 MES·ERP를 한 번도 열지 않았으면 `module_available`이 거짓이라(W0-1) 화면이 "MES를 꺼 두었다"고 거짓말한다. SC-03(ERP 수요 이력 가져오기)·SC-06(MES 능력)도 같은 처리가 필요하다.
+- **select 맨 앞에 "고르세요"를 둔다.** 값이 비었는데 첫 항목이 보이면 보는 것과 보내는 것이 어긋난다.
+- **빈 숫자 칸은 모델 앞에서 막는다.** 화면이 `""`를 보내면 `Decimal("")`이라 라우터의 `_values`가 손댈 틈 없이 422다. `schema.Blankable`을 쓴다 — 1d~1e의 수량·금액 칸에도 같은 덫이 있다.
+- **계획 품목은 지울 수 있다.** scm 안에 id 참조가 없다(예측·정책은 품목 코드로 잇는다). 잠시 빼려면 계획 대상을 끈다.
+- **검증**: `test_scm_masters.py` 9건 · `test_scm_interfaces.py` 14건 · 프런트 전체 1,016건 · typecheck·lint·format·build. 브라우저에서 새 게스트로 SC-09 등록 → SC-10 60%+40% 전 과정 확인. 로컬 CI·백엔드 전체 pytest는 1f 끝에 한 번.
+
 ## 2026-12-31 SCM(DSN-26) 1b 교차 조회 완료 — DB·화면 0 (다음: 1c 계획 기준)
 
 - **제공 함수 셋을 남의 집에 지었다**: ERP `shipments_monthly(from, to)`, MES `capacity(month)`·`production_plan(month)`. SCM 제공은 `fs/scm/interface.py` 5종(`demand_forecast`·`sop_plan`·`inventory_policies`·`supplier_scores`·`monthly_summary`). 브랜치 `scm-1b`, **push만 했고 배포는 안 했다.**

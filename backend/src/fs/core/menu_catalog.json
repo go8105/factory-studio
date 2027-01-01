@@ -1421,6 +1421,25 @@
       ]
     },
     {
+      "key": "scm",
+      "name": "SCM",
+      "title": "공급망관리",
+      "screens": [
+        {
+          "path": "plan-items",
+          "id": "SC-09",
+          "label": "계획 품목",
+          "group": "기준"
+        },
+        {
+          "path": "supplier-items",
+          "id": "SC-10",
+          "label": "공급처 품목",
+          "group": "기준"
+        }
+      ]
+    },
+    {
       "key": "hr",
       "name": "HR",
       "title": "인사관리",

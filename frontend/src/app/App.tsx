@@ -42,6 +42,7 @@ const CmmsRoutes = lazy(() => import("../cmms"));
 const TmsRoutes = lazy(() => import("../tms"));
 const PlmRoutes = lazy(() => import("../plm"));
 const CrmRoutes = lazy(() => import("../crm"));
+const ScmRoutes = lazy(() => import("../scm"));
 const PopRoutes = lazy(() => import("../pop"));
 const HrRoutes = lazy(() => import("../hr"));
 const WorkOsRoutes = lazy(() => import("../flow"));
@@ -279,6 +280,7 @@ function PortalRoutes() {
             <Route path="/tms/*" element={<TmsRoutes />} />
             <Route path="/plm/*" element={<PlmRoutes />} />
             <Route path="/crm/*" element={<CrmRoutes />} />
+            <Route path="/scm/*" element={<ScmRoutes />} />
             <Route path="/pop/*" element={<PopRoutes />} />
             <Route path="/hr/*" element={<HrRoutes />} />
             <Route path="/work-os/*" element={<WorkOsRoutes />} />
