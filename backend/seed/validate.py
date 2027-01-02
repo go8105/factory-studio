@@ -206,6 +206,14 @@ EXPECTED_COUNTS = {
     "crm.activity": 4,
     "crm.task": 3,
     "crm.inquiry": 3,
+    "scm.plan_item": 3,
+    "scm.supplier_item": 3,
+    "scm.demand_history": 24,
+    "scm.forecast_run": 1,
+    "scm.forecast_line": 6,
+    "scm.sop_plan": 1,
+    "scm.sop_line": 6,
+    "scm.inventory_policy": 2,
 }
 EXPECTED_COUNTS.update(GW_COUNTS)
 # 행 수가 기준일에 따라 달라지는 표(달의 길이·기준일까지의 날짜). V-HR에서 규칙으로 본다.
@@ -230,7 +238,7 @@ def validate_all(
         f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}",
     )
     _require(
-        sum(actual.values()) == 16554 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
+        sum(actual.values()) == 16600 + len(MODULE_KEYS) + sum(GW_COUNTS.values()),
         f"V1 total={sum(actual.values())}",
     )
     _require(all(varying.values()), f"V1 date-varying empty: {varying}")
@@ -241,6 +249,7 @@ def validate_all(
     validate_gw(connection, workspace_id, generation_id)
     results["V-PLM"] = validate_plm(connection, workspace_id, generation_id)
     results["V-CRM"] = validate_crm(connection, workspace_id, generation_id)
+    results["V-SCM"] = validate_scm(connection, workspace_id, generation_id)
     results["V-GW"] = (
         "GW 19개 표: 사건 JSON·알림 대상·채팅 순번/읽음·댓글 이력·종일 일정 검증"
     )
@@ -852,6 +861,79 @@ def validate_plm(connection, workspace_id, generation_id):
     )
     _require(shared == 6, f"V-PLM shared part numbers={shared}")
     return f"배포 {released}건(모두 ECO 경유), 가져오기 0건(직접 해 볼 몫)"
+
+
+def validate_scm(connection, workspace_id, generation_id):
+    """SCM 시드의 약속 — 계획은 실적에서 나오고, 반영은 받는 쪽이 한다(DSN-26 1f).
+
+    예측·S&OP·재고 정책은 수요 이력으로 **다시 셀 수 있어야** 한다. 손으로 적은 숫자를 두면
+    방문자가 재산정했을 때 값이 달라진다. 받는 쪽(ERP 판매계획·WMS 안전재고)은 비어 있어야
+    E-03·W-03에서 "SCM에서 가져오기"를 눌러 볼 것이 남는다.
+    """
+    params = {"w": workspace_id, "g": generation_id}
+    taken = sum(
+        _scalar(
+            connection,
+            f"SELECT count(*) FROM {table} WHERE workspace_id=:w AND generation_id=:g "
+            f"AND {column} IS NOT NULL",
+            params,
+        )
+        for table, column in (
+            ("erp.sales_plan", "scm_forecast_ref"),
+            ("wms.item", "safety_stock"),
+        )
+    )
+    _require(taken == 0, f"V-SCM pre-filled rows={taken}")
+    # 공급처 성과는 비어 있어야 SC-08에서 평가를 눌러 볼 수 있다.
+    scored = _scalar(
+        connection,
+        "SELECT count(*) FROM scm.supplier_score WHERE workspace_id=:w AND generation_id=:g",
+        params,
+    )
+    _require(scored == 0, f"V-SCM supplier scores={scored}")
+    # 예측·S&OP는 확정본 하나뿐이다 — 밖으로 나가는 것은 확정한 것만이다.
+    for table, column in (
+        ("scm.forecast_run", "base_month"),
+        ("scm.sop_plan", "sop_month"),
+    ):
+        drafts = _scalar(
+            connection,
+            f"SELECT count(*) FROM {table} WHERE workspace_id=:w AND generation_id=:g "
+            "AND status <> 'confirmed'",
+            params,
+        )
+        _require(drafts == 0, f"V-SCM {table} not confirmed={drafts}")
+    # 능력은 '모름'(0)이다 — MES 시드에 표준 사이클도 근무조도 없다.
+    known = _scalar(
+        connection,
+        "SELECT count(*) FROM scm.sop_line WHERE workspace_id=:w AND generation_id=:g "
+        "AND capacity_qty > 0",
+        params,
+    )
+    _require(known == 0, f"V-SCM sop lines claiming a capacity={known}")
+    # 결품 위험이 한 건 있어야 SC-01에서 볼 것이 있다(재고 목표가 엿새 치라서 생긴다).
+    risks = _scalar(
+        connection,
+        "SELECT count(DISTINCT l.item_code) FROM scm.sop_line l "
+        "JOIN scm.inventory_policy p ON p.workspace_id=l.workspace_id "
+        " AND p.generation_id=l.generation_id AND p.item_code=l.item_code "
+        " AND p.status='proposed' "
+        "WHERE l.workspace_id=:w AND l.generation_id=:g "
+        " AND l.projected_inventory < p.safety_stock",
+        params,
+    )
+    _require(risks == 1, f"V-SCM shortage risk items={risks}")
+    # 예측 줄은 계획 **대상** 품목만 — 끈 품목에 줄이 있으면 SC-09를 눌러 볼 뜻이 없어진다.
+    stray = _scalar(
+        connection,
+        "SELECT count(*) FROM scm.forecast_line l WHERE l.workspace_id=:w "
+        "AND l.generation_id=:g AND NOT EXISTS (SELECT 1 FROM scm.plan_item i "
+        " WHERE i.workspace_id=l.workspace_id AND i.generation_id=l.generation_id "
+        "  AND i.item_code=l.item_code AND i.is_planned)",
+        params,
+    )
+    _require(stray == 0, f"V-SCM forecast lines for an unplanned item={stray}")
+    return "확정 예측·S&OP 각 1벌, 결품 위험 1품목, 받는 쪽 반영 0건(직접 해 볼 몫)"
 
 
 def validate_crm(connection, workspace_id, generation_id):

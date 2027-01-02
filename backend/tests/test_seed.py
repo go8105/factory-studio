@@ -106,9 +106,9 @@ def seed_env() -> Generator[SeedFixtureData]:
             if name not in ("hr.attendance", "hr.payslip_line")
         )
         # 14,795(검증기 기준) + core.holiday 16 — 휴일은 core라 validate의 표 수에 안 들어간다.
-        assert fixed == 16570 + len(MODULE_KEYS) + sum(
-            GW_COUNTS.values()
-        )  # SPC +2,752, gw·cmms·hr 모듈 행 +3, HR 시드 +107, 휴일 +16, PLM +60, CRM +42
+        assert (
+            fixed == 16616 + len(MODULE_KEYS) + sum(GW_COUNTS.values())
+        )  # SPC +2,752, gw·cmms·hr 모듈 행 +3, HR 시드 +107, 휴일 +16, PLM +60, CRM +42, SCM +46
         assert counts["hr.attendance"] > 0 and counts["hr.payslip_line"] > 0
     first_snapshot = _snapshot(workspace_id, generation_id)
 
@@ -133,7 +133,7 @@ def seed_env() -> Generator[SeedFixtureData]:
                 if name not in ("hr.attendance", "hr.payslip_line")
             )
             # 템플릿과 같되 core.workspace·data_generation 2행이 빠지고 휴일 16행이 더해진다.
-            assert fixed_copy == 16568 + len(MODULE_KEYS) + sum(
+            assert fixed_copy == 16614 + len(MODULE_KEYS) + sum(
                 GW_COUNTS.values()
             )  # SPC +2,752, HR 시드 +107, 휴일 +16, PLM +60, CRM +42
             copied.append((copied_workspace, copied_generation, target))
@@ -168,7 +168,7 @@ def test_seed_v1_row_counts(seed_env: SeedFixtureData) -> None:
         assert actual == EXPECTED_COUNTS, (
             f"V1 row counts differ: {Counter(EXPECTED_COUNTS) - Counter(actual)}, extra={Counter(actual) - Counter(EXPECTED_COUNTS)}"
         )
-        assert sum(actual.values()) == 16554 + len(MODULE_KEYS) + sum(
+        assert sum(actual.values()) == 16600 + len(MODULE_KEYS) + sum(
             GW_COUNTS.values()
         ), f"V1 total={sum(actual.values())}"
         assert all(varying.values()), f"V1 date-varying empty: {varying}"
@@ -465,14 +465,18 @@ def test_seed_calendar_t1_2026_10_07(seed_env: SeedFixtureData) -> None:
     ws_id, gen_id, target = seed_env.calendar_t1
     with engine.connect() as connection:
         results = validate_all(connection, ws_id, gen_id, target)
-        assert len(results) == 17  # W1c: V-HR, PLM-1g: V-PLM, CRM-1f: V-CRM 추가
+        assert (
+            len(results) == 18
+        )  # W1c: V-HR, PLM-1g: V-PLM, CRM-1f: V-CRM, SCM-1f: V-SCM 추가
 
 
 def test_seed_calendar_t2_2027_01_05(seed_env: SeedFixtureData) -> None:
     ws_id, gen_id, target = seed_env.calendar_t2
     with engine.connect() as connection:
         results = validate_all(connection, ws_id, gen_id, target)
-        assert len(results) == 17  # W1c: V-HR, PLM-1g: V-PLM, CRM-1f: V-CRM 추가
+        assert (
+            len(results) == 18
+        )  # W1c: V-HR, PLM-1g: V-PLM, CRM-1f: V-CRM, SCM-1f: V-SCM 추가
 
 
 @pytest.mark.perf
@@ -504,9 +508,11 @@ def test_seed_copy_performance_benchmark(
     #         또 한도를 올리지 않고 `_reflected`가 호출마다 표 344개를 새 MetaData로 베끼던 것을
     #         합친 결과까지 캐시했다. **1.92초**. 여유가 0.08초뿐이라 다음 솔루션이 또 넘긴다 —
     #         남은 몫은 아래 적어 둔 임시 ID 지도 98개의 CREATE/DROP이다.
+    #       → 2027-01-02 SCM-1f: scm 8표가 더 들어왔는데 **1.27초**로 내려갔다. 남겨 두었던
+    #         임시 ID 지도 DROP 98건을 한 번에 보냈다(CREATE는 ERP-1i에서 이미 합쳤다).
     # 1d에서 한도를 올리며 "다음엔 copy.py를 빠르게 만든다"고 적었고, 1f에서 그렇게 했다:
     # 시드 표마다 두 번씩 묻던 nullable FK 조회를 캐시해 카탈로그 질의 300여 건을 없앴다
-    # (복사 한 번에 약 0.45초). **다음에도 한도부터 올리지 말 것** — 남은 몫은 임시 ID 지도
-    # 98개의 CREATE/DROP(약 0.37초)이다(MetaData 재생성은 CRM-1a에서 없앴다).
+    # (복사 한 번에 약 0.45초). **다음에도 한도부터 올리지 말 것** — 남은 몫은 부모 표마다
+    # 한 번씩 보내는 ID 지도 INSERT 98건이다(한 번에 보내려면 값을 글자로 박아야 한다).
     assert report["median_seconds"] < 2.0
     assert report["max_seconds"] < 3.5

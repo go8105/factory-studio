@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo
 
 # 시드 행을 더했으면 **반드시 올린다.** 배포는 이 문자열이 달라질 때만 운영 템플릿을 다시
 # 만든다 — ERP-1e~1i가 이것을 올리지 않아 코드만 나가고 전표·자금·자산 시드는 운영에 없었다.
-SEED_VERSION = "sv-20261230-crm1f"  # CRM-1f: CRM 시드(고객사·기회·활동·문의·캠페인)
+# SCM-1f: SCM 시드(수요 이력·확정 예측·S&OP·재고 정책)
+SEED_VERSION = "sv-20270102-scm1f"
 SEOUL = ZoneInfo("Asia/Seoul")
 CODEBOOK_PATH = Path(__file__).with_name("codebook.json")
 

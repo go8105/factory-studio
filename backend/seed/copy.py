@@ -309,8 +309,11 @@ def _copy_business_rows(
     if "erp" in schemas:
         _remap_erp_sources(connection, seeded, params)
     # 같은 트랜잭션에서 여러 공간·세대를 복사해도 ID 지도를 재사용하지 않는다.
-    for table_name in sorted(parents):
-        connection.execute(text(f'DROP TABLE "{_map_name(table_name)}"'))
+    # CREATE와 마찬가지로 한 번에 보낸다 — 한 줄씩 보내면 왕복이 표 수만큼이다(98건).
+    if ordered:
+        connection.exec_driver_sql(
+            "DROP TABLE " + ",".join(f'"{_map_name(name)}"' for name in ordered)
+        )
     if copy_modules:
         _mark_seeded(connection, target_workspace_id, target_generation_id, schemas)
     return counts
