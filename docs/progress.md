@@ -1,3 +1,48 @@
+# 2027-01-02 HR 근무 테스트 9건 — 시계를 한자리에서 고정한다
+
+Claude Code. 브랜치 `scm-1f`. **운영 코드 변경 0건** — 고친 것은 테스트 픽스처 한 곳이다.
+
+## 두 시계가 갈라졌다
+
+`test_hr_work.py`의 `company_env`는 업무 시각을 2026-10-12로 고정하고 템플릿을 2026-09-24로
+만든다. 그런데 예제 회사와 관리자가 만든 계정은 연차를 **실제 오늘**의 연도로 부여한다
+(`work_setup.real_today()` · `users.real_today()`).
+
+2026년 내내 두 시계가 같은 해를 가리켜서 아무도 몰랐다. 2027-01-01에 갈라졌다 — 부여는
+2027년, 신청은 2026년이라 `granted()`가 0을 돌려주고 **아홉 건이 한꺼번에** 깨졌다.
+`test_hr_users.py`와 `test_account_security_journal.py`도 같은 픽스처를 쓴다.
+
+```
+assert 0 == (15 * 420)          # 연차 잔여가 통째로 사라졌다
+AssertionError: {"code":"VALIDATION_FAILED","message":"연차 잔여 시간이 부족합니다."}
+```
+
+`test_closed_month_and_invalid_timestamp`의 마지막 단언(`2027-01-04` 신청이 400)도 같은
+까닭이다. 미래라서 막히는 것이 아니라 **그 해 연차가 아직 없어서** 막히는 것이었다 —
+신청 창구에 기간 제한 규칙은 없다.
+
+## 고친 자리
+
+운영 코드는 맞다. 연차는 해마다 부여하고, 그 해 신청은 그 해 잔여에서 깎는다. 시드도
+`seed_date.year`를 쓰므로 템플릿과 어긋나지 않는다.
+
+틀린 것은 **시계를 반만 고정한 픽스처**다. `real_today`를 같은 날로 함께 고정했다.
+
+```python
+PINNED_DAY = date(2026, 10, 12)
+monkeypatch.setattr(work, "now", lambda: PINNED_NOW)
+monkeypatch.setattr(work_setup, "real_today", lambda: PINNED_DAY)
+monkeypatch.setattr(hr_users, "real_today", lambda: PINNED_DAY)
+```
+
+세 줄이 세 파일의 아홉 건을 되살린다. 덤으로 `create_member_account`가 고르는 템플릿 세대도
+테스트가 만든 2026-09-24 템플릿과 같은 해가 되어 더 맞는다.
+
+## 확인
+
+CI와 같은 방식(`pytest backend/tests -q -n auto -m "not perf"`)으로 **3,272 passed · 0 failed**.
+직전 실행이 3,263 passed + 9 failed였으니 딱 그 아홉 건만 살아났고 나머지는 그대로다.
+
 # 2027-01-02 SCM-1f — 연계 세 방향 · SC-01 대시보드 · SC-02 수급 현황 · SCM 시드
 
 Claude Code. 브랜치 `scm-1f`. **마이그레이션 0건.** 메뉴 248 → **250**, 화면 **10/10**,

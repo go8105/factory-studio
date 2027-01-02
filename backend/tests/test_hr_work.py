@@ -6,11 +6,18 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from fs.common.db import reset_engine
-from fs.hr import work
+from fs.hr import users as hr_users
+from fs.hr import work, work_setup
 from fs.hr.work_setup import create_example_company
 from fs.main import create_app
 from seed.generate import create_template
 from sqlalchemy import text
+
+# 예제 회사와 관리자가 만든 계정은 **실제 오늘**의 연도로 연차를 부여한다(`real_today`).
+# 아래에서 업무 시각만 2026-10로 고정하면 해가 바뀌는 순간 부여 연도와 신청 연도가 갈라져
+# 아홉 건이 한꺼번에 깨진다 — 2027-01-01에 실제로 그렇게 됐다. 시계를 한자리에서 함께 고정한다.
+PINNED_DAY = date(2026, 10, 12)
+PINNED_NOW = datetime(2026, 10, 12, 0, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -21,7 +28,9 @@ def company_env(clean_database, monkeypatch):
         "SESSION_SECRET", "test-company-session-secret-with-32-characters"
     )
     monkeypatch.setenv("COOKIE_SECURE", "false")
-    monkeypatch.setattr(work, "now", lambda: datetime(2026, 10, 12, 0, 0, tzinfo=UTC))
+    monkeypatch.setattr(work, "now", lambda: PINNED_NOW)
+    monkeypatch.setattr(work_setup, "real_today", lambda: PINNED_DAY)
+    monkeypatch.setattr(hr_users, "real_today", lambda: PINNED_DAY)
     reset_engine()
     password = "Test-only-" + str(uuid4())
     with engine.begin() as c:

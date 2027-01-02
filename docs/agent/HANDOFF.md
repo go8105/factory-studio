@@ -1,3 +1,12 @@
+## 2027-01-02 HR 근무 테스트 9건 수리 — 시계를 반만 고정한 픽스처 (SCM-1f 브랜치에 얹음)
+
+- **운영 코드는 손대지 않았다.** `backend/tests/test_hr_work.py`의 `company_env`가 업무 시각(`work.now`)만 2026-10-12로 고정하고, 예제 회사·계정이 연차를 부여할 때 쓰는 `real_today()`는 실제 시계로 두어서 **해가 바뀌는 순간 갈라졌다**. `work_setup.real_today`·`users.real_today`를 같은 날로 함께 고정했다(세 줄).
+- **`test_hr_users.py`·`test_account_security_journal.py`도 같은 픽스처를 `from test_hr_work import company_env`로 가져다 쓴다** — 그래서 한 곳을 고치면 아홉 건이 같이 산다.
+- **`test_closed_month_and_invalid_timestamp`의 마지막 단언은 "미래라서 막힌다"가 아니다.** 신청에 기간 제한 규칙은 없다(`work.py` 250~315줄을 다 읽었다). `2027-01-04`가 400인 까닭은 **그 해 연차가 아직 부여되지 않아서**다.
+- **`test_account_security_journal.py` 4건은 모듈 단독으로 돌리면 실패한다**(`RuntimeError: DATABASE_URL is required`). 그 파일에는 `DATABASE_URL`을 넣는 픽스처가 없고 **다른 모듈이 넣어 둔 환경에 기대고 있다**. CI는 워크플로가 `DATABASE_URL`을 내보내므로 통과한다. 직렬로 재현하다 이 4건에 두 번 속았다 — **단독 실행 실패는 CI 실패가 아니다.**
+- **검증**: CI와 같은 방식(`pytest backend/tests -q -n auto -m "not perf"`)으로 **3,272 passed · 0 failed**(직전 3,263 passed + 9 failed).
+- **해에 묶인 테스트가 더 있다.** `test_crm_engage.py`의 `DUE = "2027-01-15"`, `"startOn": "2027-01-01"` 같은 값들은 지금은 통과하지만 같은 식으로 드리프트한다. 값으로만 쓰고 '지났는지'를 단언하지는 않아 당장은 괜찮다.
+
 ## 2027-01-02 SCM(DSN-26) 1f 연계·분석·시드 완료 — SCM 끝 (다음: 로컬 CI 결과에 따라 운영 배포, 그 뒤 ELB DSN-27)
 
 - **SC-01 공급망 대시보드 · SC-02 품목 수급 현황 · SCM 밖 화면 셋 · SCM 시드 46행.** 메뉴 248 → **250**, 화면 **10/10**, 런처 타일 15 → **16**. `fs/scm/analytics.py`, `fs/erp/scm_import.py`, `fs/wms/scm_policies.py`, `fs/mes/scm_plan.py`, `backend/seed/scm.py` 신설. 브랜치 `scm-1f`. **마이그레이션 0건.**
