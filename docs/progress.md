@@ -53,6 +53,18 @@ scm 8표가 더 들어왔는데 게스트 복사 중앙값은 **1.94 → 1.27초
 포털 설명 카드에 남은 것이 SCM 하나뿐이었고, 그 SCM을 이번에 구현했다. 빈 탭만 남은 화면은
 길이 아니라 막다른 골목이다 — 라우트·화면·본문 묶음을 함께 지웠다.
 
+## 해가 바뀌어 HR 테스트 9건이 깨졌다 (이 작업과 무관)
+
+로컬 CI가 3단계에서 멈췄다. `test_hr_work.py` 7건 · `test_hr_users.py` 1건 ·
+`test_account_security_journal.py` 1건이다. **`main`을 worktree로 꺼내 그 코드로 돌려도 같다.**
+
+`work_setup.py`가 휴가 잔여를 `real_today().year`로 넣는데, 해가 2027로 바뀌면서 테스트가 쓰는
+2026-10 신청과 연도가 어긋났다. `test_closed_month_and_invalid_timestamp`는 `day="2027-01-04"`가
+400이길 바라는데 그날은 이제 미래가 아니다.
+
+SCM에서 고칠 일이 아니라 HR 쪽 숙제로 남긴다. 프런트 단계는 따로 돌려 전부 통과했다
+(**1,030건** · typecheck · lint · format:check · build).
+
 # 2027-01-01 SCM-1e — SC-06 S&OP · SC-07 재고 정책 · SC-08 공급처 성과
 
 Claude Code. 브랜치 `scm-1e`. **마이그레이션 0건.** 메뉴 245 → **248**, 화면 8/10.
