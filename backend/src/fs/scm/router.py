@@ -17,7 +17,16 @@ from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
 from fs.common.scope import seed_ready
-from fs.scm import demand, forecast, masters, policy, service, sop, supplier
+from fs.scm import (
+    analytics,
+    demand,
+    forecast,
+    masters,
+    policy,
+    service,
+    sop,
+    supplier,
+)
 from fs.scm.schema import (
     DemandCapture,
     LineAdjust,
@@ -375,3 +384,15 @@ def post_supplier_evaluate(
 ) -> dict:
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": supplier.evaluate(context, payload.month, key)}
+
+
+# ---- 가시성 (SC-01 · SC-02) ----
+@router.get("/dashboard")
+def get_dashboard(context: Auth, month: str) -> dict:
+    return {"data": analytics.dashboard(context, month)}
+
+
+# 현재고와 WMS 안전재고를 읽는다 — 한 번도 열지 않은 공간이면 '꺼짐'으로 보인다(W0-1).
+@router.get("/item-supply/{item_code}", dependencies=[Depends(seed_ready("wms"))])
+def get_item_supply(item_code: str, context: Auth) -> dict:
+    return {"data": analytics.item_supply(context, item_code)}

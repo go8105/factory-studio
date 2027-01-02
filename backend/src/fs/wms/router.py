@@ -11,6 +11,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
+from fs.common.scope import seed_ready
 from fs.wms import (
     analytics,
     counts,
@@ -21,6 +22,7 @@ from fs.wms import (
     pop_import,
     receiving,
     reservations,
+    scm_policies,
     service,
 )
 from fs.wms.count_schema import (
@@ -73,6 +75,7 @@ from fs.wms.schema import (
     LotUpdate,
     ManualType,
     PlmImport,
+    ScmPolicyImport,
     SourceKind,
     SourceSync,
     WarehouseCreate,
@@ -1182,3 +1185,22 @@ def post_plm_import(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": plm_parts.import_parts(context, payload.part_nos, key)}
+
+
+# ---- SCM에서 가져오기 (W-03, DSN-26 Q5) ----
+# 반대 방향 연계라 SCM을 깨운다 — 한 번도 열지 않았으면 "SCM을 꺼 뒀다"고 거짓말한다(W0-1).
+@router.get("/scm-policies", dependencies=[Depends(seed_ready("scm"))])
+def list_scm_policies(context: Auth):
+    """SCM이 제안한 안전재고. SCM이 꺼져 있으면 sourceOff='scm'."""
+    return {"data": scm_policies.policy_candidates(context)}
+
+
+@router.post("/scm-policy-imports", dependencies=[Depends(seed_ready("scm"))])
+def post_scm_policy_import(
+    payload: ScmPolicyImport,
+    context: Auth,
+    idempotency_key: IdempotencyKey = None,
+    x_csrf_token: CsrfToken = None,
+):
+    key = mutation_key(context, x_csrf_token, idempotency_key)
+    return {"data": scm_policies.import_policies(context, payload.codes, key)}

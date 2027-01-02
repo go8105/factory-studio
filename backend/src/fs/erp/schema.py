@@ -792,6 +792,12 @@ class CrmAccountImport(ApiModel):
     codes: list[str] = Field(min_length=1, max_length=200)
 
 
+class ScmForecastImport(ApiModel):
+    """확정 수요 예측의 대상 월로 판매계획 초안을 만든다 (DSN-26 Q3)."""
+
+    months: list[str] = Field(min_length=1, max_length=24)
+
+
 class CrmQuoteImport(ApiModel):
     """CRM 견적 요청 번호로 견적 초안을 만든다 (DSN-25 Q2)."""
 

@@ -31,6 +31,19 @@ def _num(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+def _latest(
+    connection: Connection, scoped: AuthContext, table: str, column: str
+) -> str | None:
+    """가장 최근에 확정한 버전의 기준 월. 가져가는 쪽은 그 달을 모른다 — 여기서 고른다."""
+    return connection.execute(
+        text(
+            f"SELECT {column} FROM {table} WHERE workspace_id=:w AND generation_id=:g "
+            f"AND status='confirmed' ORDER BY {column} DESC LIMIT 1"
+        ),
+        _s(scoped),
+    ).scalar()
+
+
 _DEMAND_FORECAST = """
 SELECT l.item_code, l.target_month, l.adjusted_qty, l.stat_qty, l.method,
        r.run_no, r.confirmed_at
@@ -44,16 +57,20 @@ ORDER BY l.target_month, l.item_code
 
 
 def demand_forecast(
-    connection: Connection, scoped: AuthContext, month: str
+    connection: Connection, scoped: AuthContext, month: str | None = None
 ) -> list[dict[str, Any]] | None:
     """기준 월의 확정 수요 예측 `[{runNo, itemCode, month, qty, statQty, method}]`.
 
     SCM이 꺼져 있으면 None, 그 달에 확정한 예측이 없으면 빈 목록. ERP가 "SCM에서 가져오기"로
     판매계획 초안을 만든다(Q3). `month`는 **기준 월**이고 줄의 `month`는 예측 대상 월이다.
     `qty`는 사람이 조정한 값(`adjusted_qty`)이다 — 통계값은 `statQty`로 따로 준다.
+    `month`를 비우면 **가장 최근에 확정한 기준 월**을 쓴다 — ERP는 그 달을 모른다.
     """
     if not enabled(connection, scoped):
         return None
+    month = month or _latest(connection, scoped, "scm.forecast_run", "base_month")
+    if month is None:
+        return []
     rows = connection.execute(
         text(_DEMAND_FORECAST), {**_s(scoped), "month": month}
     ).mappings()
@@ -84,15 +101,19 @@ ORDER BY l.target_month, l.item_code
 
 
 def sop_plan(
-    connection: Connection, scoped: AuthContext, month: str
+    connection: Connection, scoped: AuthContext, month: str | None = None
 ) -> list[dict[str, Any]] | None:
     """기준 월의 확정 S&OP `[{itemCode, month, productionQty, capacityQty, …, short}]`.
 
     SCM이 꺼져 있으면 None, 확정 S&OP가 없으면 빈 목록. MES가 생산계획 참고로 읽는다(Q4).
     `short`는 계획 생산이 능력을 넘었다는 뜻이다 — **막지 않고 알린다**, 능력은 개략값이다.
+    `month`를 비우면 **가장 최근에 확정한 기준 월**을 쓴다 — MES는 그 달을 모른다.
     """
     if not enabled(connection, scoped):
         return None
+    month = month or _latest(connection, scoped, "scm.sop_plan", "sop_month")
+    if month is None:
+        return []
     rows = connection.execute(
         text(_SOP_PLAN), {**_s(scoped), "month": month}
     ).mappings()
@@ -200,7 +221,8 @@ WHERE l.workspace_id=:w AND l.generation_id=:g AND l.target_month=:month
 """
 
 _SOP_SUMMARY = """
-SELECT count(*) lines, count(*) FILTER (WHERE l.production_qty > l.capacity_qty) short,
+SELECT count(*) lines, count(*) FILTER (WHERE l.capacity_qty > 0
+         AND l.production_qty > l.capacity_qty) short,
        sum(l.demand_qty) demand, sum(l.projected_inventory) inventory
 FROM scm.sop_line l
 JOIN scm.sop_plan p ON p.workspace_id=l.workspace_id

@@ -10,6 +10,7 @@ from fs.common.auth import AuthContext, resolve_auth
 from fs.common.engine import mutation_key
 from fs.common.errors import ApiError
 from fs.common.page import Page
+from fs.common.scope import seed_ready
 from fs.mes import (
     dashboard,
     execution,
@@ -18,6 +19,7 @@ from fs.mes import (
     planning,
     plm_parts,
     pop_import,
+    scm_plan,
     service,
 )
 from fs.mes import repository as repo
@@ -936,3 +938,11 @@ def post_plm_bom_import(
 ):
     key = mutation_key(context, x_csrf_token, idempotency_key)
     return {"data": plm_parts.import_bom(context, payload.part_no, key)}
+
+
+# ---- SCM 확정 S&OP 참고 (M-11, DSN-26 Q4) ----
+# 가져오기가 아니다 — S&OP는 월, 생산계획은 주다. 읽어 보여 주기만 한다.
+@router.get("/scm-sop", dependencies=[Depends(seed_ready("scm"))])
+def get_scm_sop(context: Auth, month: str | None = None):
+    """가장 최근 확정 S&OP의 계획 생산. SCM이 꺼져 있으면 sourceOff='scm'."""
+    return {"data": scm_plan.sop_reference(context, month)}

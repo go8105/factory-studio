@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from fs.common.auth import AuthContext, require_csrf, resolve_auth
 from fs.common.errors import ApiError
 from fs.common.page import Page
+from fs.common.scope import seed_ready
 from fs.erp import (
     adjust,
     assets,
@@ -28,6 +29,7 @@ from fs.erp import (
     revenue,
     sales,
     schema,
+    scm_import,
     service,
     shipping,
     tax,
@@ -1889,3 +1891,23 @@ def post_crm_quote_import(
 ):
     key = mutation(context, x_csrf_token, idempotency_key)
     return {"data": crm_import.import_quotes(context, payload.request_nos, key)}
+
+
+# ---- SCM에서 가져오기 (DSN-26 Q3) ----
+# 그 공간에서 SCM을 한 번도 열지 않았으면 `module_available`이 거짓이라(W0-1) "SCM을 꺼 뒀다"고
+# 거짓말한다. 반대 방향 연계라 여기서 SCM을 깨운다.
+@router.get("/scm-forecasts", dependencies=[Depends(seed_ready("scm"))])
+def list_scm_forecasts(context: Auth):
+    """판매계획 초안으로 만들 확정 수요 예측. SCM이 꺼져 있으면 sourceOff='scm'."""
+    return {"data": scm_import.forecast_candidates(context)}
+
+
+@router.post("/scm-forecast-imports", dependencies=[Depends(seed_ready("scm"))])
+def post_scm_forecast_import(
+    payload: schema.ScmForecastImport,
+    context: Auth,
+    idempotency_key: Key = None,
+    x_csrf_token: Csrf = None,
+):
+    key = mutation(context, x_csrf_token, idempotency_key)
+    return {"data": scm_import.import_forecast(context, payload.months, key)}
