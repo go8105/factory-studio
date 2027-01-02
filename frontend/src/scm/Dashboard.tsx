@@ -108,7 +108,7 @@ export function Dashboard() {
               note={
                 found.summary?.inventoryDays
                   ? "예상 기말 ÷ 하루 수요"
-                  : "확정 S&OP가 없어 모릅니다"
+                  : "그달을 겨눈 계획 줄이 없습니다"
               }
             />
             <StatTile
