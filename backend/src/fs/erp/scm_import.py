@@ -132,6 +132,7 @@ def import_forecast(context: AuthContext, months: list[str], key: str):
             if taken:
                 counts["blocked"] += 1
                 continue
+            made = [line for line in lines if line["month"] == month]
             plan_id = connection.execute(
                 text(
                     "INSERT INTO erp.sales_plan (workspace_id, generation_id, plan_code,"
@@ -142,11 +143,11 @@ def import_forecast(context: AuthContext, months: list[str], key: str):
                     **_s(scoped),
                     "code": _plan_code(month),
                     "month": month,
-                    "ref": row["detail"].split(" ")[0],
+                    "ref": made[0]["runNo"],
                 },
             ).scalar_one()
-            for line in lines:
-                if line["month"] != month or line["itemCode"] not in items:
+            for line in made:
+                if line["itemCode"] not in items:
                     continue
                 item_id, unit = items[line["itemCode"]]
                 connection.execute(

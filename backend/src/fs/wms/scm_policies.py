@@ -86,6 +86,10 @@ def import_policies(context: AuthContext, codes: list[str], key: str):
         found = _rows(connection, scoped)
         if found["sourceOff"]:
             return {"sourceOff": "scm", "created": 0, "same": 0, "blocked": 0}, "wms", 0
+        proposed = {
+            policy["itemCode"]: policy["safetyStock"]
+            for policy in scm.inventory_policies(connection, scoped) or []
+        }
         counts = {"created": 0, "same": 0, "blocked": 0}
         for row in found["rows"]:
             if row["ref"] not in set(codes):
@@ -97,7 +101,11 @@ def import_policies(context: AuthContext, codes: list[str], key: str):
                 text(
                     f"UPDATE wms.item SET safety_stock=:qty WHERE {_S} AND item_code=:code"
                 ),
-                {**_s(scoped), "qty": Decimal(row["caption"]), "code": row["ref"]},
+                {
+                    **_s(scoped),
+                    "qty": Decimal(proposed[row["ref"]]),
+                    "code": row["ref"],
+                },
             )
             counts["created"] += 1
         return {"sourceOff": None, **counts}, "wms_item", 0
