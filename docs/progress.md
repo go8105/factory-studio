@@ -62,8 +62,11 @@ scm 8표가 더 들어왔는데 게스트 복사 중앙값은 **1.94 → 1.27초
 2026-10 신청과 연도가 어긋났다. `test_closed_month_and_invalid_timestamp`는 `day="2027-01-04"`가
 400이길 바라는데 그날은 이제 미래가 아니다.
 
-SCM에서 고칠 일이 아니라 HR 쪽 숙제로 남긴다. 프런트 단계는 따로 돌려 전부 통과했다
-(**1,030건** · typecheck · lint · format:check · build).
+GitHub CI도 **같은 9건에서만** 실패했다(3,263 passed). pytest 앞 단계는 모두 통과했고
+pytest 뒤의 프런트 단계는 건너뛰었다 — 따로 돌려 전부 통과했다(**1,030건** · typecheck ·
+lint · format:check · build).
+
+SCM에서 고칠 일이 아니라 HR 쪽 숙제로 남긴다.
 
 # 2027-01-01 SCM-1e — SC-06 S&OP · SC-07 재고 정책 · SC-08 공급처 성과
 
