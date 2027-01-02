@@ -43,6 +43,10 @@ monkeypatch.setattr(hr_users, "real_today", lambda: PINNED_DAY)
 CI와 같은 방식(`pytest backend/tests -q -n auto -m "not perf"`)으로 **3,272 passed · 0 failed**.
 직전 실행이 3,263 passed + 9 failed였으니 딱 그 아홉 건만 살아났고 나머지는 그대로다.
 
+**GitHub CI도 전 단계 통과했다**(`53282292584`, 34분 59초) — 2026-12-31 `scm-1b` 이후 처음 초록이다.
+성능 벤치마크, `downgrade base` → `upgrade head` 왕복, DDL 대조, 프런트 typecheck·lint·format·build·테스트까지
+모두 돌았다. SCM-1f와 이 수리를 합쳐 브랜치 `scm-1f`가 배포 가능한 상태가 됐다.
+
 # 2027-01-02 SCM-1f — 연계 세 방향 · SC-01 대시보드 · SC-02 수급 현황 · SCM 시드
 
 Claude Code. 브랜치 `scm-1f`. **마이그레이션 0건.** 메뉴 248 → **250**, 화면 **10/10**,
