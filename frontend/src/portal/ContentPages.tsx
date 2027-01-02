@@ -8,7 +8,7 @@ import {
 } from "react-router-dom";
 import { useEffect } from "react";
 import { PageTitle, NotFound } from "../shared/components";
-import { cards, help, MarkdownContent, contentTitle } from "../shared/content";
+import { help, MarkdownContent, contentTitle } from "../shared/content";
 import flow from "../../../content/flow-map.json";
 import systems from "../../../content/systems.json";
 import {
@@ -158,9 +158,7 @@ function Catalog({ selected }: { selected: string | null }) {
             </p>
             {current.to && (
               <Link className="button" to={current.to}>
-                {current.to.startsWith("/cards/")
-                  ? "설명 카드 보기"
-                  : "화면으로 이동"}
+                화면으로 이동
               </Link>
             )}
           </>
@@ -176,31 +174,22 @@ function BusinessFlow() {
     <>
       <p className="flow-legend">
         <span>━ 구현 범위 · 업무 안내 연결</span>
-        <span>┄ 설명 카드 범위</span>
       </p>
       <div className="flow-map">
         {flow.nodes.map((n, index) => (
-          <section
-            key={n.id}
-            className={`flow-node ${n.kind === "card" ? "dashed" : ""}`}
-            id={`node-${n.id}`}
-          >
-            <Link
-              to={
-                n.kind === "card" ? `/cards/${n.module}` : `/help/${n.helpKey}`
-              }
-            >
+          <section key={n.id} className="flow-node" id={`node-${n.id}`}>
+            <Link to={`/help/${n.helpKey}`}>
               <span className="eyebrow">
                 {String(index + 1).padStart(2, "0")} / {n.module.toUpperCase()}
               </span>
               <h2>{n.label}</h2>
-              <small>{n.kind === "card" ? "설명 카드" : "업무 안내"} ↗</small>
+              <small>업무 안내 ↗</small>
             </Link>
             <ul aria-label={`${n.label} 연결`}>
               {flow.edges
                 .filter((e) => e.from === n.id)
                 .map((e) => (
-                  <li key={e.to} className={e.kind === "card" ? "dashed" : ""}>
+                  <li key={e.to}>
                     <a href={`#node-${e.to}`}>
                       → {flow.nodes.find((target) => target.id === e.to)?.label}
                     </a>
@@ -210,37 +199,6 @@ function BusinessFlow() {
             </ul>
           </section>
         ))}
-      </div>
-    </>
-  );
-}
-export function Cards() {
-  const { card = "scm" } = useParams();
-  if (!["scm"].includes(card)) return <NotFound />;
-  return (
-    <>
-      <PageTitle
-        id="P-04"
-        title="설명 카드"
-        subtitle="설계 범위와 시스템의 연결 지점"
-      />
-      <nav className="tabs" aria-label="설명 카드">
-        {["scm"].map((key) => (
-          <Link
-            aria-current={key === card ? "page" : undefined}
-            to={`/cards/${key}`}
-            key={key}
-          >
-            {key.toUpperCase()}
-          </Link>
-        ))}
-      </nav>
-      <div className="panel">
-        {card === "scm" ? (
-          <h2>SCM 공급망관리</h2>
-        ) : (
-          <MarkdownContent body={cards[card]} />
-        )}
       </div>
     </>
   );

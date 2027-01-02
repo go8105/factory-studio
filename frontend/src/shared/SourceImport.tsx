@@ -1,5 +1,6 @@
-// CRM에서 가져오기 — ERP 거래처·견적 초안과 QMS 클레임이 같은 조각을 쓴다 (DSN-25 Q1·Q2·Q4).
-// **CRM은 남의 스키마에 쓰지 않는다.** 영업이 딴 것을 받는 쪽이 직접 복사해 넣는다.
+// "<솔루션>에서 가져오기" — ERP 거래처·견적 초안(DSN-25 Q1·Q2)과 판매계획 초안(DSN-26 Q3),
+// WMS 안전재고(DSN-26 Q5)가 같은 조각을 쓴다.
+// **주는 쪽은 남의 스키마에 쓰지 않는다.** 받는 쪽이 사람이 누를 때 직접 복사해 넣는다.
 // 자동 동기화는 없다 — 사람이 누를 때만, 그때의 값을 스냅샷으로 가져온다.
 // 같은 것을 다시 눌러도 늘지 않는다('그대로'로 센다).
 import { useState, type ReactNode } from "react";
@@ -12,8 +13,8 @@ import {
 } from "./components";
 import { useApiLists, useApiSend } from "./hooks";
 
-export type CrmCandidate = {
-  /** CRM 쪽 번호(고객사 코드·견적 요청 번호·문의 번호). 행의 열쇠다. */
+export type ImportCandidate = {
+  /** 주는 쪽 열쇠(고객사 코드·견적 요청 번호·대상 월·품목 코드). */
   ref: string;
   name: string;
   caption: string;
@@ -28,18 +29,19 @@ export type CrmCandidate = {
 };
 type Result = { created: number; same: number; blocked: number };
 
-export const CRM_STATE_LABEL: Record<CrmCandidate["state"], string> = {
+export const IMPORT_STATE_LABEL: Record<ImportCandidate["state"], string> = {
   NEW: "가져올 수 있음",
   SAME: "그대로",
   BLOCKED: "받을 수 없음",
 };
-const TONE: Record<CrmCandidate["state"], "normal" | "warning" | "issue"> = {
+const TONE: Record<ImportCandidate["state"], "normal" | "warning" | "issue"> = {
   NEW: "warning",
   SAME: "normal",
   BLOCKED: "issue",
 };
 
-export function CrmImport({
+export function SourceImport({
+  source,
   base,
   path,
   importPath,
@@ -49,10 +51,12 @@ export function CrmImport({
   note,
   onImported,
 }: {
+  /** 주는 솔루션 이름. 꺼져 있다고 말할 때 쓴다. */
+  source: string;
   base: string;
   path: string;
   importPath: string;
-  /** 보내는 본문의 칸 이름(`codes` · `requestNos`). */
+  /** 보내는 본문의 칸 이름(`codes` · `requestNos` · `months`). */
   field: string;
   title: string;
   labels: { ref: string; name: string; caption: string; detail: string };
@@ -63,12 +67,12 @@ export function CrmImport({
   const [picked, setPicked] = useState<string[]>([]);
   const [done, setDone] = useState<Result>();
   const { data, error, reload } = useApiLists<
-    [{ sourceOff: string | null; rows: CrmCandidate[] }]
+    [{ sourceOff: string | null; rows: ImportCandidate[] }]
   >(base, [path]);
   const { send, pending, error: saveError } = useApiSend(base, reload);
 
   const found = data?.[0];
-  // 공통 표가 행마다 id를 요구한다. CRM 번호가 곧 그 열쇠다.
+  // 공통 표가 행마다 id를 요구한다. 주는 쪽 번호가 곧 그 열쇠다.
   const rows = (found?.rows ?? []).map((r) => ({ ...r, id: r.ref }));
   const ready = rows.filter((r) => r.state === "NEW");
 
@@ -81,7 +85,7 @@ export function CrmImport({
     }
   }
 
-  const columns: Column<CrmCandidate & { id: string }>[] = [
+  const columns: Column<ImportCandidate & { id: string }>[] = [
     {
       key: "ref",
       label: "",
@@ -114,7 +118,7 @@ export function CrmImport({
       key: "state",
       label: "상태",
       render: (r) => (
-        <Badge tone={TONE[r.state]}>{CRM_STATE_LABEL[r.state]}</Badge>
+        <Badge tone={TONE[r.state]}>{IMPORT_STATE_LABEL[r.state]}</Badge>
       ),
     },
     {
@@ -160,7 +164,7 @@ export function CrmImport({
         !error && <Loading />
       ) : found?.sourceOff ? (
         <p className="muted">
-          CRM을 사용하지 않습니다. 내 공간에서 켤 수 있습니다.
+          {source}을(를) 사용하지 않습니다. 내 공간에서 켤 수 있습니다.
         </p>
       ) : (
         <DataTable

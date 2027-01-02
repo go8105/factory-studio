@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { App } from "../app/App";
 import flow from "../../../content/flow-map.json";
-import { cards, help } from "../shared/content";
+import { help } from "../shared/content";
 const session = {
   actorKind: "GUEST",
   workspaceId: 10,
@@ -53,10 +53,7 @@ it("화면 ID마다 도움말 파일이 있다", () => {
     count("plm/pd-"),
     count("crm/cr-"),
     count("scm/sc-"),
-  ]).toEqual([8, 20, 41, 23, 13, 19, 13, 11, 10, 15, 22, 14, 11, 10, 8]);
-});
-it("BEMS는 구현했으므로 설명 카드가 없다(SCM만)", () => {
-  expect(Object.keys(cards)).toEqual([]);
+  ]).toEqual([8, 20, 41, 23, 13, 19, 13, 11, 10, 15, 22, 14, 11, 10, 10]);
 });
 it("P-03 업무 노드는 해당 솔루션 도움말로 연결된다", async () => {
   show("/flow");
@@ -83,8 +80,8 @@ it("P-03 FEMS → BEMS 건물 에너지 분해는 실선(BEMS 구현)이고 B-02
     screen.getByRole("link", { name: /BEMS 건물 에너지 분해/ }),
   ).toHaveAttribute("href", "/help/bems/b-02");
 });
-it("P-04 BEMS 카드는 없어지고 SCM만 남는다", async () => {
-  show("/cards/bems");
+it("P-04 설명 카드는 SCM을 구현하면서 없앴다", async () => {
+  show("/cards/scm");
   expect(await screen.findByText("404 · NOT_FOUND")).toBeVisible();
 });
 it("P-03 완제품 입고 → 재고 연결은 실선(WMS 구현)이다", async () => {

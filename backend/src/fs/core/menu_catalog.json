@@ -1426,6 +1426,18 @@
       "title": "공급망관리",
       "screens": [
         {
+          "path": "dashboard",
+          "id": "SC-01",
+          "label": "공급망 대시보드",
+          "group": "개요"
+        },
+        {
+          "path": "item-supply",
+          "id": "SC-02",
+          "label": "품목 수급 현황",
+          "group": "개요"
+        },
+        {
           "path": "demand-history",
           "id": "SC-03",
           "label": "수요 이력",

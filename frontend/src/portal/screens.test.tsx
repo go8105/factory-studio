@@ -103,16 +103,10 @@ it("P-03의 품질검사 노드는 QMS 도움말로 연결된다", async () => {
     await screen.findByRole("link", { name: /10 \/ QMS/ }, { timeout: 5000 }),
   ).toHaveAttribute("href", "/help/qms/q-03");
 });
-it("P-04에서 구현한 QMS는 설명 카드가 아니다", async () => {
+it("P-04 설명 카드는 없어졌다 — 미구현 솔루션도 카드를 만들지 않는다", async () => {
   mockApi();
   show("/cards/qms");
   expect(await screen.findByText("404 · NOT_FOUND")).toBeVisible();
-});
-it("P-04 SCM에는 미확정 본문을 만들지 않는다", async () => {
-  mockApi();
-  show("/cards/scm");
-  await screen.findByRole("heading", { name: "SCM 공급망관리" });
-  expect(screen.queryByText("무엇을 하는 시스템인가")).not.toBeInTheDocument();
 });
 it("P-05는 공통 도움말을 제공한다", async () => {
   mockApi();

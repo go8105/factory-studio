@@ -156,16 +156,19 @@
       "abbr": "SCM",
       "name": "공급망관리",
       "layer": "공급망/물류",
-      "status": "planned",
-      "to": "/cards/scm",
-      "summary": "공급망 가시성·수요 예측·공급업체 평가",
+      "status": "implemented",
+      "to": "/scm",
+      "summary": "수요 예측·S&OP·재고 정책·공급처 성과, 결품 위험과 품목 수급 현황",
       "receives": [
-        "ERP 수주",
-        "WMS 입고",
-        "QMS 판정"
+        "ERP 출하 실적 → 수요 이력",
+        "MES 능력·생산계획 → S&OP",
+        "WMS 현재고·입고 → 예상 재고·납기",
+        "QMS 공급처 등급 → 종합 점수"
       ],
       "gives": [
-        "수요 예측 → ERP 판매계획"
+        "확정 예측 → ERP 판매계획 초안",
+        "확정 S&OP → MES 생산계획 참고",
+        "제안 안전재고 → WMS"
       ],
       "rel": [
         "erp",
@@ -173,7 +176,6 @@
         "tms",
         "elb"
       ],
-      "order": 7,
       "field": "공급망·물류"
     },
     {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CrmImport } from "../shared/CrmImport";
+import { SourceImport } from "../shared/SourceImport";
 import { Master, type InputField } from "./Master";
 const priceGroup = {
   path: "/api/v1/erp/price-groups",
@@ -71,11 +71,12 @@ export function Partners() {
       ]}
       note="매출·매입을 함께 하는 거래처는 구분을 '매출·매입'으로 둡니다. 여신 한도는 수주·출하지시에서 경고로만 쓰고 막지 않습니다. 단가 그룹은 종류가 맞아야 저장됩니다(판매 자리에 구매 그룹을 넣을 수 없습니다). 결제조건을 비워 두면 만기 미설정입니다. 참조 중인 거래처는 삭제 대신 사용 여부를 변경할 수 있습니다."
     >
-      <CrmImport
+      <SourceImport
         base="/api/v1/erp"
         path="/crm-accounts"
         importPath="/crm-account-imports"
         field="codes"
+        source="CRM"
         title="CRM에서 가져오기 — 고객사"
         labels={{
           ref: "고객사 코드",

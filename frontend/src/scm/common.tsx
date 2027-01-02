@@ -243,3 +243,83 @@ export const GRADE_TONE: Record<string, "normal" | "warning" | "issue"> = {
 /** 비율(0~1)을 백분율로. */
 export const percent = (value: string) =>
   `${(Number(value) * 100).toFixed(1)}%`;
+
+/** SC-01 대시보드. 모두 조회 계산이라 저장하는 숫자가 없다. */
+export type Summary = {
+  month: string;
+  forecastLines: number;
+  /** 맞대 볼 실적이 없으면 null이다 — 0%가 아니다. */
+  forecastMape: string | null;
+  forecastBias: string | null;
+  sopLines: number;
+  shortageItems: number;
+  /** 확정 S&OP가 없거나 수요가 0이면 null이다. */
+  inventoryDays: string | null;
+  supplierCount: number;
+  onTimeRate: string | null;
+  supplierScore: string | null;
+};
+
+export type Risk = {
+  itemCode: string;
+  itemName: string | null;
+  unit: string | null;
+  /** 예상 재고가 안전재고 밑으로 **처음** 내려가는 달. */
+  targetMonth: string;
+  projectedInventory: string;
+  demandQty: string;
+  safetyStock: string;
+  reorderPoint: string;
+};
+
+export type Short = {
+  itemCode: string;
+  itemName: string | null;
+  targetMonth: string;
+  productionQty: string;
+  capacityQty: string;
+};
+
+export type Dashboard = {
+  month: string;
+  summary: Summary | null;
+  /** 기준이 되는 **확정** S&OP. 없으면 위험을 아직 모른다. */
+  plan: { id: number; sopMonth: string; version: number; runNo: string } | null;
+  risks: Risk[];
+  shorts: Short[];
+  planned: number;
+  items: number;
+};
+
+/** SC-02 품목 수급 현황. 실적과 예측은 다른 칸이다. */
+export type SupplyRow = {
+  month: string;
+  /** 지난 달 출하 실적. 앞 달은 null이다. */
+  actualQty: string | null;
+  forecastQty: string | null;
+  productionQty: string | null;
+  capacityQty: string | null;
+  /** 거짓이면 능력을 **모르는** 것이다. null이면 그 달에 S&OP 줄이 없다. */
+  capacityKnown: boolean | null;
+  projectedInventory: string | null;
+};
+
+export type ItemSupply = {
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  isPlanned: boolean;
+  leadTimeDays: number;
+  serviceLevel: string;
+  plan: { id: number; sopMonth: string; version: number; runNo: string } | null;
+  rows: SupplyRow[];
+  /** 참이면 현재고를 **모른다** — 0이 아니다. */
+  wmsOff: boolean;
+  stockOnHand: string | null;
+  wmsSafetyStock: string | null;
+  policy: {
+    safetyStock: string;
+    reorderPoint: string;
+    calcMonth: string;
+  } | null;
+};

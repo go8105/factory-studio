@@ -82,6 +82,12 @@ export const solutions = [
     to: "/crm",
   },
   {
+    key: "scm",
+    name: "공급망관리",
+    description: "수요 예측에서 S&OP, 재고 정책과 공급처 성과까지",
+    to: "/scm",
+  },
+  {
     key: "gw",
     name: "그룹웨어",
     description: "기안·순차 결재에서 게시·정정 기록까지",

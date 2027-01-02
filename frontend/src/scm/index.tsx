@@ -2,8 +2,10 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { NotFound } from "../shared/components";
 import { Accuracy } from "./Accuracy";
+import { Dashboard } from "./Dashboard";
 import { DemandHistory } from "./DemandHistory";
 import { Forecasts } from "./Forecasts";
+import { ItemSupply } from "./ItemSupply";
 import { PlanItems } from "./PlanItems";
 import { Policies } from "./Policies";
 import { ScmLayout } from "./ScmLayout";
@@ -15,7 +17,9 @@ export default function ScmRoutes() {
   return (
     <Routes>
       <Route element={<ScmLayout />}>
-        <Route index element={<Navigate to="demand-history" replace />} />
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="item-supply" element={<ItemSupply />} />
         <Route path="demand-history" element={<DemandHistory />} />
         <Route path="forecasts" element={<Forecasts />} />
         <Route path="accuracy" element={<Accuracy />} />

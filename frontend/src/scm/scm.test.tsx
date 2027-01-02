@@ -406,3 +406,134 @@ it("SC-08 QMS 등급이 없으면 D가 아니라 '없음'이다", async () => {
   expect(await screen.findByText("75.0%")).toBeVisible();
   expect(await screen.findByText("B")).toBeVisible();
 });
+
+// ---- SCM-1f 가시성과 연계 ----
+const DASH = {
+  month: "2026-12",
+  summary: {
+    month: "2026-12",
+    forecastLines: 0,
+    forecastMape: null,
+    forecastBias: null,
+    sopLines: 3,
+    shortageItems: 0,
+    inventoryDays: null,
+    supplierCount: 0,
+    onTimeRate: null,
+    supplierScore: null,
+  },
+  plan: null,
+  risks: [],
+  shorts: [],
+  planned: 1,
+  items: 1,
+};
+
+it("SC-01 확정 S&OP가 없으면 '위험 없음'이 아니라 모른다고 적는다", async () => {
+  mount("/scm/dashboard", { [`GET ${S}/dashboard`]: ok(DASH) });
+  expect(
+    await screen.findByText("확정한 S&OP가 없어 아직 모릅니다."),
+  ).toBeVisible();
+  // 맞대 볼 실적이 없으면 정확도는 0%가 아니라 없음이다.
+  expect(await screen.findByText("맞대 볼 실적이 없습니다")).toBeVisible();
+});
+
+it("SC-01 결품 위험은 처음 모자라는 달을 품목마다 한 줄로 보여 준다", async () => {
+  mount("/scm/dashboard", {
+    [`GET ${S}/dashboard`]: ok({
+      ...DASH,
+      plan: { id: 3, sopMonth: "2026-12", version: 1, runNo: "FC-2026-12-01" },
+      risks: [
+        {
+          itemCode: "FG-C100",
+          itemName: "커넥터 C100",
+          unit: "EA",
+          targetMonth: "2027-02",
+          projectedInventory: "120.000",
+          demandQty: "3880.000",
+          safetyStock: "1069.630",
+          reorderPoint: "4929.630",
+        },
+      ],
+    }),
+  });
+  expect(await screen.findByText("결품 위험 1")).toBeVisible();
+  expect(await screen.findByText("2027-02")).toBeVisible();
+  expect(await screen.findByText("2026-12 확정 S&OP 기준")).toBeVisible();
+});
+
+it("SC-02 실적과 예측은 다른 칸이고 능력 0은 '모름'이다", async () => {
+  mount("/scm/item-supply", {
+    [`GET ${S}/plan-items`]: ok(PLAN),
+    [`GET ${S}/item-supply/FG-C100`]: ok({
+      itemCode: "FG-C100",
+      itemName: "커넥터 C100",
+      unit: "EA",
+      isPlanned: true,
+      leadTimeDays: 30,
+      serviceLevel: "0.950",
+      plan: { id: 3, sopMonth: "2026-12", version: 1, runNo: "FC-2026-12-01" },
+      rows: [
+        {
+          month: "2026-12",
+          actualQty: "5000.000",
+          forecastQty: null,
+          productionQty: null,
+          capacityQty: null,
+          capacityKnown: null,
+          projectedInventory: null,
+        },
+        {
+          month: "2027-01",
+          actualQty: null,
+          forecastQty: "3880.000",
+          productionQty: "2760.000",
+          capacityQty: "0.000",
+          capacityKnown: false,
+          projectedInventory: "120.000",
+        },
+      ],
+      wmsOff: false,
+      stockOnHand: "1500.000",
+      wmsSafetyStock: null,
+      policy: {
+        safetyStock: "1069.630",
+        reorderPoint: "4929.630",
+        calcMonth: "2026-12",
+      },
+    }),
+  });
+  fireEvent.change(await screen.findByLabelText("품목"), {
+    target: { value: "FG-C100" },
+  });
+  expect(await screen.findByText("모름")).toBeVisible();
+  expect(await screen.findByText("5000.000")).toBeVisible();
+  expect(await screen.findByText("3880.000")).toBeVisible();
+  // 제안 안전재고보다 낮은 예상 재고는 표시한다.
+  expect(await screen.findByText("120.000")).toBeVisible();
+  expect(await screen.findByText("WMS에 설정되지 않았습니다")).toBeVisible();
+});
+
+it("SC-02 WMS를 꺼 두면 현재고가 0이 아니라 모름이다", async () => {
+  mount("/scm/item-supply", {
+    [`GET ${S}/plan-items`]: ok(PLAN),
+    [`GET ${S}/item-supply/FG-C100`]: ok({
+      itemCode: "FG-C100",
+      itemName: "커넥터 C100",
+      unit: "EA",
+      isPlanned: true,
+      leadTimeDays: 30,
+      serviceLevel: "0.950",
+      plan: null,
+      rows: [],
+      wmsOff: true,
+      stockOnHand: null,
+      wmsSafetyStock: null,
+      policy: null,
+    }),
+  });
+  fireEvent.change(await screen.findByLabelText("품목"), {
+    target: { value: "FG-C100" },
+  });
+  expect(await screen.findByText("WMS를 꺼 두어 모릅니다")).toBeVisible();
+});

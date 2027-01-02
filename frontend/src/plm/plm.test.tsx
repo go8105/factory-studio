@@ -715,10 +715,12 @@ it("가져오기 판은 받을 수 없는 단위를 이유와 함께 막는다",
   expect(screen.getByLabelText("RM-TAPE 고르기")).toBeDisabled();
   expect(screen.getByText(/단위는 EA, KG 중 하나여야 합니다./)).toBeVisible();
 
+  // W-03에는 SCM 안전재고 판도 있다 — 단추는 PLM 판 안에서 고른다.
+  const panel = screen.getByRole("region", { name: "PLM에서 가져오기" });
   fireEvent.click(
-    screen.getByRole("button", { name: "가져올 것 모두 고르기" }),
+    within(panel).getByRole("button", { name: "가져올 것 모두 고르기" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "1건 가져오기" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "1건 가져오기" }));
   await waitFor(() =>
     expect(sent(fetcher, "POST", "/plm-imports")).toHaveLength(1),
   );

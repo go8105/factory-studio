@@ -14,6 +14,7 @@ import {
   type Column,
 } from "../shared/components";
 import { fieldErrors, ModuleOff, moduleOff, useLists, useSend } from "./common";
+import { ScmSop } from "./ScmSop";
 
 export type PlanLine = {
   id: number;
@@ -462,6 +463,7 @@ export function Plans() {
           )}
         </div>
       )}
+      <ScmSop />
     </div>
   );
 }

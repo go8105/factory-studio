@@ -6,20 +6,9 @@ const helpFiles = import.meta.glob("../../../content/help/**/*.md", {
   import: "default",
   eager: true,
 }) as Record<string, string>;
-const cardFiles = import.meta.glob("../../../content/cards/*.md", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
 export const help = Object.fromEntries(
   Object.entries(helpFiles).map(([path, body]) => [
     path.split("/help/")[1].replace(".md", ""),
-    body,
-  ]),
-);
-export const cards = Object.fromEntries(
-  Object.entries(cardFiles).map(([path, body]) => [
-    path.split("/").pop()!.replace(".md", ""),
     body,
   ]),
 );

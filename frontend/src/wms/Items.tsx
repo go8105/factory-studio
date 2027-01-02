@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../shared/api";
 import { PlmImport } from "../shared/PlmImport";
+import { SourceImport } from "../shared/SourceImport";
 import {
   Badge,
   DataTable,
@@ -614,6 +615,28 @@ export function Items() {
       <PlmImport
         base="/api/v1/wms"
         note="새 품목은 원자재(LOT 추적 없음)로 들어옵니다 — 완제품은 바꿔 주세요."
+        onImported={reload}
+      />
+      <SourceImport
+        base="/api/v1/wms"
+        path="/scm-policies"
+        importPath="/scm-policy-imports"
+        field="codes"
+        source="SCM"
+        title="SCM에서 가져오기 — 제안 안전재고"
+        labels={{
+          ref: "품목 코드",
+          name: "품목명",
+          caption: "제안 안전재고",
+          detail: "근거",
+        }}
+        note={
+          <>
+            SCM이 수요 변동과 리드타임으로 산정한 안전재고입니다.{" "}
+            <strong>안전재고만 옮깁니다</strong> — 재주문점은 WMS에 칸이
+            없습니다. SCM이 다시 산정해도 여기 값은 따라가지 않습니다.
+          </>
+        }
         onImported={reload}
       />
     </div>

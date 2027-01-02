@@ -348,3 +348,46 @@ it("상태 필터로 목록을 좁힌다", async () => {
   const table = screen.getByRole("table", { name: "작업지시 목록" });
   expect(within(table).getAllByRole("row")).toHaveLength(2);
 });
+
+// ---- SCM 확정 S&OP 참고 (DSN-26 Q4) ----
+it("SCM 확정 S&OP는 참고로만 보여 주고 능력 0은 '모름'이다", async () => {
+  mockApi({
+    "GET /api/v1/mes/scm-sop": {
+      status: 200,
+      body: {
+        data: {
+          sourceOff: null,
+          rows: [
+            {
+              sopMonth: "2026-12",
+              itemCode: "FG-C100",
+              month: "2027-01",
+              demandQty: "3880.000",
+              capacityQty: "0.000",
+              productionQty: "2760.000",
+              projectedInventory: "120.000",
+              capacityKnown: false,
+              short: false,
+            },
+          ],
+        },
+      },
+    },
+  });
+  show("/mes/production-plans");
+  const table = await screen.findByRole("table", { name: "SCM 확정 S&OP" });
+  expect(within(table).getByText("모름")).toBeVisible();
+  expect(within(table).getByText("2760.000")).toBeVisible();
+  expect(within(table).queryByText("능력 부족")).toBeNull();
+});
+
+it("SCM을 꺼 두면 확정 S&OP가 '없다'가 아니라 '쓰지 않는다'다", async () => {
+  mockApi({
+    "GET /api/v1/mes/scm-sop": {
+      status: 200,
+      body: { data: { sourceOff: "scm", rows: [] } },
+    },
+  });
+  show("/mes/production-plans");
+  expect(await screen.findByText(/SCM을 사용하지 않습니다/)).toBeVisible();
+});

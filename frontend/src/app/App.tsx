@@ -27,7 +27,6 @@ import { Home } from "../portal/Home";
 // Markdown 렌더러와 정적 콘텐츠는 첫 화면에 필요 없으므로 분리한다.
 const content = () => import("../portal/ContentPages");
 const FlowMap = lazy(() => content().then((m) => ({ default: m.FlowMap })));
-const Cards = lazy(() => content().then((m) => ({ default: m.Cards })));
 const Help = lazy(() => content().then((m) => ({ default: m.Help })));
 import { Workspace } from "../portal/Workspace";
 import { Records } from "../portal/Records";
@@ -265,7 +264,6 @@ function PortalRoutes() {
             <Route path="/factory" element={<Factory />} />
             <Route path="/factory/vision-lab" element={<VisionLab />} />
             <Route path="/flow" element={<FlowMap />} />
-            <Route path="/cards/:card?" element={<Cards />} />
             <Route path="/workspace" element={<Workspace />} />
             <Route path="/holidays" element={<Holidays />} />
             <Route path="/records" element={<Admin />} />

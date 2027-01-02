@@ -1,6 +1,6 @@
 // E-02 견적 — 작성·확정·제출·수락/거절, 개정 이력, 수주 전환 (FS-019b)
 import { useState, type FormEvent } from "react";
-import { CrmImport } from "../shared/CrmImport";
+import { SourceImport } from "../shared/SourceImport";
 import {
   Badge,
   DataTable,
@@ -401,11 +401,12 @@ export function Quotations() {
         복사합니다. 확정한 견적은 고칠 수 없고 &quot;개정&quot;으로 새 차수를
         만듭니다. 이전 차수는 읽기 전용으로 남습니다.
       </p>
-      <CrmImport
+      <SourceImport
         base="/api/v1/erp"
         path="/crm-quote-requests"
         importPath="/crm-quote-imports"
         field="requestNos"
+        source="CRM"
         title="CRM에서 가져오기 — 견적 요청"
         labels={{
           ref: "요청 번호",

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { SourceImport } from "../shared/SourceImport";
 import {
   Badge,
   DataTable,
@@ -247,6 +248,29 @@ export function SalesPlans() {
         솔루션이라 ERP에서는 이 계획이 MES에서 쓰이는지 알 수 없습니다. 확정한
         계획은 바꿀 수 없으니 변경은 새 계획으로 만드세요.
       </p>
+      <SourceImport
+        base="/api/v1/erp"
+        path="/scm-forecasts"
+        importPath="/scm-forecast-imports"
+        field="months"
+        source="SCM"
+        title="SCM에서 가져오기 — 확정 수요 예측"
+        labels={{
+          ref: "대상 월",
+          name: "품목",
+          caption: "합계 수량",
+          detail: "근거",
+        }}
+        note={
+          <>
+            SCM이 확정한 수요 예측을 <strong>초안</strong> 판매계획으로
+            만듭니다. 확정은 여기서 사람이 합니다 —{" "}
+            <strong>예측은 예측이지 약속이 아닙니다.</strong> 한 달에 계획
+            하나이고, 이미 있는 달은 덮어쓰지 않습니다.
+          </>
+        }
+        onImported={reload}
+      />
       <ErrorNotice error={Object.keys(errors).length ? undefined : saveError} />
       <ErrorNotice error={error} retry={reload} />
       {!plans ? (
